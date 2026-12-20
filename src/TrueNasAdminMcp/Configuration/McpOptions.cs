@@ -8,6 +8,12 @@ public sealed class McpOptions
 
     public string BearerTokenFile { get; set; } = string.Empty;
 
+    public string AdminUsername { get; set; } = string.Empty;
+
+    public string AdminPassword { get; set; } = string.Empty;
+
+    public string AdminPasswordFile { get; set; } = string.Empty;
+
     public string DataDirectory { get; set; } = "data";
 
     public int ActivityRetention { get; set; } = 5000;

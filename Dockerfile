@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props ./
@@ -13,7 +13,7 @@ RUN dotnet publish src/TrueNasAdminMcp/TrueNasAdminMcp.csproj \
     --output /app/publish \
     -p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 LABEL org.opencontainers.image.title="TrueNAS Admin MCP" \
       org.opencontainers.image.description="Authenticated Streamable HTTP MCP server for TrueNAS administration" \
       org.opencontainers.image.source="https://github.com/gitdonohue/TrueNasAdminMcpApp" \

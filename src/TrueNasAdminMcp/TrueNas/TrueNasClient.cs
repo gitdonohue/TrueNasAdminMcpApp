@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using TrueNasAdminMcp.Configuration;
@@ -85,7 +84,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             var socket = new ClientWebSocket();
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-            ConfigureTls(socket.Options, options);
+            TrueNasSocketConfiguration.ConfigureTls(socket.Options, options, _logger);
 
             var connection = new Connection(socket, options.MaxMessageBytes, revision);
             try
@@ -107,7 +106,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                 }
 
                 await connection.DisposeAsync().ConfigureAwait(false);
-                throw new WebSocketException(BuildConnectionErrorMessage(options.Uri, exception), exception);
+                throw new WebSocketException(TrueNasSocketConfiguration.BuildConnectionErrorMessage(options.Uri, exception), exception);
             }
             catch
             {
@@ -126,50 +125,14 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         }
     }
 
-    private static string BuildConnectionErrorMessage(string uriText, WebSocketException exception)
-    {
-        var uri = new Uri(uriText);
-        var hint = uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-            ? "Docker containers cannot resolve mDNS .local names unless the container maps them to the NAS host; use the NAS's LAN IP or a hostname that resolves inside the container."
-            : "Verify that the hostname resolves from inside the app container and the TrueNAS WebSocket API is reachable.";
-        return $"Unable to connect to TrueNAS at {uri.Scheme}://{uri.Host}:{uri.Port}{uri.AbsolutePath}: {exception.Message}. {hint} Update the connection under Access keys > TrueNAS connection.";
-    }
-
-    private void ConfigureTls(ClientWebSocketOptions socketOptions, TrueNasOptions options)
-    {
-        if (options.AllowInsecureCertificate)
-        {
-            _logger.LogWarning("TLS certificate validation is disabled for the TrueNAS connection. Use a trusted CA certificate in production.");
-#pragma warning disable CA5359 // Explicit opt-in for home-lab self-signed certificates; validation is on by default.
-            socketOptions.RemoteCertificateValidationCallback = static (_, _, _, _) => true;
-#pragma warning restore CA5359
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(options.CertificateAuthorityPath))
-        {
-            return;
-        }
-
-        var authority = X509Certificate2.CreateFromPem(File.ReadAllText(options.CertificateAuthorityPath));
-        socketOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
-        {
-            if (certificate is null || (errors & System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
-            {
-                return false;
-            }
-
-            using var chain = new X509Chain();
-            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-            chain.ChainPolicy.CustomTrustStore.Add(authority);
-            using var serverCertificate = X509CertificateLoader.LoadCertificate(certificate.Export(X509ContentType.Cert));
-            return chain.Build(serverCertificate);
-        };
-    }
-
     private async Task AuthenticateAsync(Connection connection, TrueNasOptions options, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(options.Username))
+        {
+            await AuthenticateWithApiKeyOnlyAsync(connection, options, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var login = ToElement(new
         {
             mechanism = "API_KEY_PLAIN",
@@ -199,7 +162,15 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         catch (TrueNasApiException exception) when (exception.Code == -32601)
         {
             _logger.LogInformation("TrueNAS does not expose auth.login_ex; using the legacy API-key login method.");
-            var key = ToElement(options.ApiKey);
+            await AuthenticateWithApiKeyOnlyAsync(connection, options, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AuthenticateWithApiKeyOnlyAsync(Connection connection, TrueNasOptions options, CancellationToken cancellationToken)
+    {
+        var key = ToElement(options.ApiKey);
+        try
+        {
             var response = await CallOnConnectionAsync(
                 connection,
                 "auth.login_with_api_key",
@@ -211,6 +182,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             {
                 throw new UnauthorizedAccessException("TrueNAS rejected the configured API key.");
             }
+        }
+        catch (TrueNasApiException exception) when (exception.Code == -32601)
+        {
+            throw new UnauthorizedAccessException(
+                "This TrueNAS release requires the API-key owner's username for API-key authentication. Set TrueNas:Username in configuration.",
+                exception);
         }
     }
 
