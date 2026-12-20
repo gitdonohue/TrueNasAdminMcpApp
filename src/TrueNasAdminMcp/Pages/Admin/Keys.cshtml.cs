@@ -1,6 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
+using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
 
 namespace TrueNasAdminMcp.Pages.Admin;
@@ -9,11 +13,19 @@ public sealed class KeysModel : PageModel
 {
     private readonly IApiKeyService _apiKeys;
     private readonly IActivityLog _activity;
+    private readonly IMcpAccessPolicy _accessPolicy;
+    private readonly McpOptions _mcpOptions;
 
-    public KeysModel(IApiKeyService apiKeys, IActivityLog activity)
+    public KeysModel(
+        IApiKeyService apiKeys,
+        IActivityLog activity,
+        IMcpAccessPolicy accessPolicy,
+        IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
         _activity = activity;
+        _accessPolicy = accessPolicy;
+        _mcpOptions = mcpOptions.Value;
     }
 
     public IReadOnlyList<ApiKeyRecord> Keys { get; private set; } = Array.Empty<ApiKeyRecord>();
@@ -38,6 +50,16 @@ public sealed class KeysModel : PageModel
 
     public string? StatusMessage { get; private set; }
 
+    public bool AllowHttpMcp { get; private set; }
+
+    public bool AllowAnonymousMcp { get; private set; }
+
+    public string McpHttpsUrl { get; private set; } = string.Empty;
+
+    public string McpHttpUrl { get; private set; } = string.Empty;
+
+    public int HttpPort => _mcpOptions.HttpPort;
+
     public int ActiveCount => Keys.Count(key => GetStatus(key) == "Active");
 
     public int ClientCount => Keys.Count(key => key.Role == ApiKeyRoles.McpClient && key.RevokedUtc is null);
@@ -46,7 +68,7 @@ public sealed class KeysModel : PageModel
 
     public void OnGet()
     {
-        LoadKeys();
+        LoadState();
     }
 
     public async Task<IActionResult> OnPostCreateAsync()
@@ -58,7 +80,7 @@ public sealed class KeysModel : PageModel
 
         if (!ModelState.IsValid)
         {
-            LoadKeys();
+            LoadState();
             return Page();
         }
 
@@ -78,7 +100,7 @@ public sealed class KeysModel : PageModel
             ErrorMessage = exception.Message;
         }
 
-        LoadKeys();
+        LoadState();
         return Page();
     }
 
@@ -95,7 +117,43 @@ public sealed class KeysModel : PageModel
             ErrorMessage = "The key was already revoked or does not exist.";
         }
 
-        LoadKeys();
+        LoadState();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSetHttpAccessAsync(bool enabled)
+    {
+        if (enabled == _accessPolicy.AllowHttpMcp)
+        {
+            StatusMessage = $"HTTP MCP access is already {(enabled ? "enabled" : "disabled")}.";
+            LoadState();
+            return Page();
+        }
+
+        await _accessPolicy.SetHttpAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
+        StatusMessage = enabled
+            ? "HTTP MCP access enabled. Plain HTTP requests to /mcp are now accepted; bearer tokens and tool traffic are unencrypted."
+            : "HTTP MCP access disabled. Plain HTTP requests to /mcp are rejected.";
+        await RecordAsync("Updated", $"HTTP MCP access {(enabled ? "enabled" : "disabled")}.").ConfigureAwait(false);
+        LoadState();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostSetAnonymousAccessAsync(bool enabled)
+    {
+        if (enabled == _accessPolicy.AllowAnonymousMcp)
+        {
+            StatusMessage = $"Anonymous MCP access is already {(enabled ? "enabled" : "disabled")}.";
+            LoadState();
+            return Page();
+        }
+
+        await _accessPolicy.SetAnonymousAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
+        StatusMessage = enabled
+            ? "Anonymous MCP access enabled. Requests without an Authorization header are accepted with the server's TrueNAS permissions."
+            : "Anonymous MCP access disabled. A valid bearer token is now required for MCP.";
+        await RecordAsync("Updated", $"Anonymous MCP access {(enabled ? "enabled" : "disabled")}.").ConfigureAwait(false);
+        LoadState();
         return Page();
     }
 
@@ -109,9 +167,31 @@ public sealed class KeysModel : PageModel
         return key.ExpiresUtc.HasValue && key.ExpiresUtc.Value <= DateTimeOffset.UtcNow ? "Expired" : "Active";
     }
 
-    private void LoadKeys()
+    private void LoadState()
     {
         Keys = _apiKeys.GetKeys();
+        AllowHttpMcp = _accessPolicy.AllowHttpMcp;
+        AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
+
+        var host = Request.Host.Host;
+        if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
+        {
+            host = "localhost";
+        }
+
+        var formattedHost = FormatHost(host);
+        McpHttpsUrl = Request.IsHttps
+            ? $"{Request.Scheme}://{Request.Host}/mcp"
+            : $"https://{formattedHost}:{_mcpOptions.HttpsPort}/mcp";
+        McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
+    }
+
+    private static string FormatHost(string host)
+    {
+        var trimmed = host.Trim('[', ']');
+        return IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{trimmed}]"
+            : trimmed;
     }
 
     private Task RecordAsync(string outcome, string operation)

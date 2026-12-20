@@ -35,6 +35,19 @@ public sealed class ApiKeyServiceTests
     }
 
     [Fact]
+    public async Task OneDayExpiration_IsSupported()
+    {
+        using var directory = new TemporaryDirectory();
+        using var service = CreateService(directory.Path);
+        var before = DateTimeOffset.UtcNow;
+
+        var created = await service.CreateAsync("Short lived", ApiKeyRoles.McpClient, 1, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(created.Record.ExpiresUtc);
+        Assert.InRange(created.Record.ExpiresUtc!.Value, before.AddDays(1).AddSeconds(-1), DateTimeOffset.UtcNow.AddDays(1).AddSeconds(1));
+    }
+
+    [Fact]
     public async Task ManagedKey_SurvivesServiceRestart()
     {
         using var directory = new TemporaryDirectory();

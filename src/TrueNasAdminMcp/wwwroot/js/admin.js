@@ -28,7 +28,7 @@ document.addEventListener('click', async (event) => {
   }
 
   const form = event.target.closest('form[data-confirm]');
-  if (form && !form.dataset.confirmed) {
+  if (form && form.dataset.confirm && !form.dataset.confirmed) {
     event.preventDefault();
     if (window.confirm(form.dataset.confirm)) {
       form.dataset.confirmed = 'true';
