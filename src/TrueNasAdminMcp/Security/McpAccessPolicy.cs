@@ -4,7 +4,7 @@ using TrueNasAdminMcp.Configuration;
 
 namespace TrueNasAdminMcp.Security;
 
-public sealed record McpAccessSnapshot(bool AllowHttpMcp, bool AllowAnonymousMcp);
+public sealed record McpAccessSnapshot(bool AllowHttpMcp, bool AllowAnonymousMcp, bool Lockdown = false);
 
 public interface IMcpAccessPolicy
 {
@@ -12,9 +12,13 @@ public interface IMcpAccessPolicy
 
     bool AllowAnonymousMcp { get; }
 
+    bool Lockdown { get; }
+
     Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default);
 
     Task<McpAccessSnapshot> SetAnonymousAsync(bool enabled, CancellationToken cancellationToken = default);
+
+    Task<McpAccessSnapshot> SetLockdownAsync(bool enabled, CancellationToken cancellationToken = default);
 }
 
 public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
@@ -25,6 +29,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private volatile bool _allowHttpMcp;
     private volatile bool _allowAnonymousMcp;
+    private volatile bool _lockdown;
 
     public McpAccessPolicy(IOptions<McpOptions> options, ILogger<McpAccessPolicy> logger)
     {
@@ -39,6 +44,8 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
 
     public bool AllowAnonymousMcp => _allowAnonymousMcp;
 
+    public bool Lockdown => _lockdown;
+
     public Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default)
     {
         return UpdateAsync(() => _allowHttpMcp = enabled, cancellationToken);
@@ -47,6 +54,11 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
     public Task<McpAccessSnapshot> SetAnonymousAsync(bool enabled, CancellationToken cancellationToken = default)
     {
         return UpdateAsync(() => _allowAnonymousMcp = enabled, cancellationToken);
+    }
+
+    public Task<McpAccessSnapshot> SetLockdownAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        return UpdateAsync(() => _lockdown = enabled, cancellationToken);
     }
 
     public void Dispose()
@@ -62,7 +74,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
         {
             update();
             Save();
-            return new McpAccessSnapshot(_allowHttpMcp, _allowAnonymousMcp);
+            return new McpAccessSnapshot(_allowHttpMcp, _allowAnonymousMcp, _lockdown);
         }
         finally
         {
@@ -84,6 +96,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
             {
                 _allowHttpMcp = settings.AllowHttpMcp;
                 _allowAnonymousMcp = settings.AllowAnonymousMcp;
+                _lockdown = settings.Lockdown;
             }
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
@@ -95,7 +108,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
     private void Save()
     {
         var temporaryPath = _path + ".tmp";
-        var settings = new McpAccessSnapshot(_allowHttpMcp, _allowAnonymousMcp);
+        var settings = new McpAccessSnapshot(_allowHttpMcp, _allowAnonymousMcp, _lockdown);
         File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, SerializerOptions));
         if (!OperatingSystem.IsWindows())
         {

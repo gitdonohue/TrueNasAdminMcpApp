@@ -56,6 +56,11 @@ public sealed class SetupModel : PageModel
             TrueNasUri = $"wss://{host}/api/current";
         }
 
+        if (Request.Query.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
+        {
+            SetupCode = code.ToString().Trim();
+        }
+
         return Page();
     }
 

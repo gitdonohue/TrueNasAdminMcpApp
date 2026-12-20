@@ -33,6 +33,16 @@ public static class OptionsValidation
                 new[] { "Mcp:HttpPort and Mcp:HttpsPort must be between 1 and 65535." });
         }
 
+        if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl) &&
+            (!Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var publicBaseUri) ||
+             (publicBaseUri.Scheme != Uri.UriSchemeHttp && publicBaseUri.Scheme != Uri.UriSchemeHttps)))
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Mcp:PublicBaseUrl must be empty or an absolute http:// or https:// URL." });
+        }
+
         if (string.IsNullOrEmpty(options.BearerToken))
         {
             return; // First-run setup creates a managed administrator key through the web UI.

@@ -21,11 +21,12 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         using var mcpBeforeSetup = await client.PostAsync("/mcp", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, mcpBeforeSetup.StatusCode);
 
-        using var setupRequest = new HttpRequestMessage(HttpMethod.Get, "/Setup");
+        using var setupRequest = new HttpRequestMessage(HttpMethod.Get, "/Setup?code=setup-query-prefill");
         setupRequest.Headers.Host = "192.168.1.50:8443";
         using var setupResponse = await client.SendAsync(setupRequest, TestContext.Current.CancellationToken);
         var setupPage = await setupResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("value=\"wss://192.168.1.50/api/current\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("value=\"setup-query-prefill\"", setupPage, StringComparison.Ordinal);
         var antiforgery = WebAdminIntegrationTests.GetAntiforgeryToken(setupPage);
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode;
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
