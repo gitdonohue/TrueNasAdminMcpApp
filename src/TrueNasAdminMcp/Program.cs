@@ -68,6 +68,14 @@ builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
                     return Task.CompletedTask;
                 }
             }
+            else if (keyId == TrueNasAdminAuthenticator.SessionKeyId)
+            {
+                var mechanism = context.Principal?.FindFirst(WebCookieAuthentication.TrueNasAdminSessionClaim)?.Value;
+                if (mechanism is "password" or "api_key")
+                {
+                    return Task.CompletedTask;
+                }
+            }
             else if (keyId == "bootstrap")
             {
                 var expected = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -145,6 +153,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddSingleton<TrueNasOptionsProvider>();
 builder.Services.AddSingleton<ITrueNasClient, TrueNasClient>();
+builder.Services.AddSingleton<ITrueNasAdminAuthenticator, TrueNasAdminAuthenticator>();
 builder.Services.AddHttpClient<INginxProxyManagerClient, NginxProxyManagerClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);

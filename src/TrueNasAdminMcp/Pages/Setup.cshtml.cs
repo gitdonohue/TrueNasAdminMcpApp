@@ -60,6 +60,8 @@ public sealed class SetupModel : PageModel
 
     public string? CreatedLocalAdminUsername { get; private set; }
 
+    public string? CreatedTrueNasUsername { get; private set; }
+
     public string AutoLockdownSummary { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = "/Admin/Login";
@@ -110,6 +112,11 @@ public sealed class SetupModel : PageModel
                 ReadOnly = ReadOnly
             }, HttpContext.RequestAborted);
             CreatedToken = created.Token;
+            if (!string.IsNullOrWhiteSpace(Username))
+            {
+                CreatedTrueNasUsername = Username.Trim();
+            }
+
             if (!string.IsNullOrWhiteSpace(AdminUsername))
             {
                 CreatedLocalAdminUsername = AdminUsername.Trim();

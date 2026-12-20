@@ -221,6 +221,9 @@ public sealed class LocalHttpPortGateTests
         public Task<McpAccessSnapshot> SetAutoLockdownAsync(int? minutes, CancellationToken cancellationToken = default) =>
             Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, minutes));
 
+        public Task<McpAccessSnapshot> ExtendAutoLockdownAsync(int minutes, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, AutoLockdownMinutes, AutoLockdownAtUtc?.AddMinutes(minutes)));
+
         public Task<bool> EnforceAutoLockdownAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
     }

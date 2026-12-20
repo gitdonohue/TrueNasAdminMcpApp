@@ -133,6 +133,15 @@ public sealed class KeysModel : PageModel
         (10080, "7 days")
     };
 
+    public static IReadOnlyList<(int Minutes, string Label)> AutoLockdownAddPresets { get; } = new (int Minutes, string Label)[]
+    {
+        (15, "+15 minutes"),
+        (30, "+30 minutes"),
+        (60, "+1 hour"),
+        (120, "+2 hours"),
+        (240, "+4 hours")
+    };
+
     public bool LocalAdminConfigured { get; private set; }
 
     public bool LocalAdminManagedByConfiguration { get; private set; }
@@ -344,6 +353,48 @@ public sealed class KeysModel : PageModel
         await RecordAsync("Updated", minutes is { } value
             ? $"Auto-lockdown timer set to {McpAccessPolicy.FormatDuration(value)}."
             : "Auto-lockdown timer disabled (stay on indefinitely).").ConfigureAwait(false);
+        await LoadStateAsync().ConfigureAwait(false);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAddAutoLockdownTimeAsync(int minutes)
+    {
+        if (minutes is < McpAccessPolicy.MinAutoLockdownMinutes or > McpAccessPolicy.MaxAutoLockdownMinutes)
+        {
+            ErrorMessage = "Time to add must be between 1 minute and 1 year.";
+            await LoadStateAsync().ConfigureAwait(false);
+            return Page();
+        }
+
+        if (_accessPolicy.Lockdown)
+        {
+            ErrorMessage = "Lift lockdown before adding time. The auto-lockdown timer is paused while lockdown is active.";
+            await LoadStateAsync().ConfigureAwait(false);
+            return Page();
+        }
+
+        if (_accessPolicy.AutoLockdownAtUtc is null)
+        {
+            ErrorMessage = "The auto-lockdown timer is disabled. Choose a timer duration before adding time.";
+            await LoadStateAsync().ConfigureAwait(false);
+            return Page();
+        }
+
+        var added = McpAccessPolicy.FormatDuration(minutes);
+        try
+        {
+            var snapshot = await _accessPolicy.ExtendAutoLockdownAsync(minutes, HttpContext.RequestAborted).ConfigureAwait(false);
+            var remainingText = snapshot.AutoLockdownAtUtc is { } deadline
+                ? $" MCP will now lock down automatically in {McpAccessPolicy.FormatRemaining(deadline - DateTimeOffset.UtcNow)} (at {deadline.ToString("yyyy-MM-dd HH:mm")} UTC)."
+                : string.Empty;
+            StatusMessage = $"Added {added} to the auto-lockdown timer.{remainingText}";
+            await RecordAsync("Updated", $"Added {added} to the auto-lockdown timer.").ConfigureAwait(false);
+        }
+        catch (InvalidOperationException exception)
+        {
+            ErrorMessage = exception.Message;
+        }
+
         await LoadStateAsync().ConfigureAwait(false);
         return Page();
     }

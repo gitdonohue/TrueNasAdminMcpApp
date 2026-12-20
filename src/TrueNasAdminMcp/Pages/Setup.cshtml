@@ -12,7 +12,7 @@
         <ol class="setup-steps">
             <li><span>1</span><div><strong>Find the one-time code</strong><p>Open this app's logs in the TrueNAS UI and copy the setup code printed during startup.</p></div></li>
             <li><span>2</span><div><strong>Enter your TrueNAS API key</strong><p>Use a user-linked key with the permissions you want the MCP server to have.</p></div></li>
-            <li><span>3</span><div><strong>Create your local admin sign-in</strong><p>Choose a username and password for this admin page. Save the generated administrator key as a recovery credential.</p></div></li>
+            <li><span>3</span><div><strong>Sign in with your TrueNAS administrator</strong><p>Use the TrueNAS system administrator username and password, or a TrueNAS user API key. Save the generated app recovery key as a backup credential.</p></div></li>
         </ol>
     </section>
     <section class="setup-form-section">
@@ -25,14 +25,12 @@
             <div class="setup-card secret-reveal">
                 <span class="eyebrow">SETUP COMPLETE</span>
                 <h2>Your NAS is connected</h2>
+                <p>Sign in to the admin page with the TrueNAS administrator account@(Model.CreatedTrueNasUsername is not null ? $" ({Model.CreatedTrueNasUsername})" : string.Empty): use its TrueNAS password, or a TrueNAS user API key linked to a full administrator account.</p>
                 @if (Model.CreatedLocalAdminUsername is not null)
                 {
-                    <p>You can now sign in to the admin page as <strong>@Model.CreatedLocalAdminUsername</strong> using the local password you chose. Keep the administrator key below for recovery and MCP administration; it is stored only as a hash and cannot be displayed again.</p>
+                    <p>A local fallback password was also configured for <strong>@Model.CreatedLocalAdminUsername</strong>.</p>
                 }
-                else
-                {
-                    <p>Copy this administrator token now. After signing in with it, you can create a local administrator username and password under Access keys. The token is stored only as a hash and cannot be displayed again.</p>
-                }
+                <p>Keep the app administrator recovery key below for recovery when TrueNAS is unavailable and for MCP administration; it is stored only as a hash and cannot be displayed again.</p>
                 <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="Administrator bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
                 <code>Authorization: Bearer @Model.CreatedToken</code>
                 <p>@Model.AutoLockdownSummary</p>
@@ -64,11 +62,11 @@
                 <label asp-for="ApiKey">TrueNAS API key</label>
                 <input asp-for="ApiKey" type="password" autocomplete="off" placeholder="User-linked API key" aria-label="TrueNAS API key" />
 
-                <label asp-for="AdminUsername">Local admin username</label>
-                <input asp-for="AdminUsername" autocomplete="username" spellcheck="false" placeholder="e.g. admin" aria-label="Local admin username" />
-                <label asp-for="AdminPassword">Local admin password</label>
-                <input asp-for="AdminPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Local admin password" />
-                <small class="field-help">Used to sign in to this app's admin page. Leave both blank to use the generated administrator key and set a local password later under Access keys.</small>
+                <label asp-for="AdminUsername">Local fallback username (optional)</label>
+                <input asp-for="AdminUsername" autocomplete="username" spellcheck="false" placeholder="e.g. admin" aria-label="Local fallback username" />
+                <label asp-for="AdminPassword">Local fallback password (optional)</label>
+                <input asp-for="AdminPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Local fallback password" />
+                <small class="field-help">TrueNAS administrator credentials and TrueNAS user API keys sign in to this app automatically. Leave both local fields blank unless you also want an app-only fallback password; you can set one later under Access keys.</small>
 
                 <label asp-for="AutoLockdownMinutes">Auto-lockdown timer</label>
                 <select asp-for="AutoLockdownMinutes" aria-label="Auto-lockdown timer">
