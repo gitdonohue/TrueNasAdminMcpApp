@@ -35,7 +35,6 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         {
             ["SetupCode"] = setupCode!,
             ["TrueNasUri"] = "wss://nas.local/api/current",
-            ["Username"] = "admin",
             ["ApiKey"] = "1-first-run-secret",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",

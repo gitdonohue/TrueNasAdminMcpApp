@@ -127,6 +127,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
 
     private async Task AuthenticateAsync(Connection connection, TrueNasOptions options, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(options.Username))
+        {
+            await AuthenticateWithApiKeyOnlyAsync(connection, options, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var login = ToElement(new
         {
             mechanism = "API_KEY_PLAIN",
@@ -156,7 +162,15 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         catch (TrueNasApiException exception) when (exception.Code == -32601)
         {
             _logger.LogInformation("TrueNAS does not expose auth.login_ex; using the legacy API-key login method.");
-            var key = ToElement(options.ApiKey);
+            await AuthenticateWithApiKeyOnlyAsync(connection, options, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AuthenticateWithApiKeyOnlyAsync(Connection connection, TrueNasOptions options, CancellationToken cancellationToken)
+    {
+        var key = ToElement(options.ApiKey);
+        try
+        {
             var response = await CallOnConnectionAsync(
                 connection,
                 "auth.login_with_api_key",
@@ -168,6 +182,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             {
                 throw new UnauthorizedAccessException("TrueNAS rejected the configured API key.");
             }
+        }
+        catch (TrueNasApiException exception) when (exception.Code == -32601)
+        {
+            throw new UnauthorizedAccessException(
+                "This TrueNAS release requires the API-key owner's username for API-key authentication. Set TrueNas:Username in configuration.",
+                exception);
         }
     }
 

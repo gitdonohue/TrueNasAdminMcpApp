@@ -70,9 +70,6 @@ public sealed class KeysModel : PageModel
     public string? TrueNasUri { get; set; }
 
     [BindProperty]
-    public string? TrueNasUsername { get; set; }
-
-    [BindProperty]
     public string? TrueNasApiKey { get; set; }
 
     [BindProperty]
@@ -403,13 +400,11 @@ public sealed class KeysModel : PageModel
     {
         var current = _trueNasOptions.Current;
         var submittedUri = TrueNasUri;
-        var submittedUsername = TrueNasUsername;
         var submittedApiKey = TrueNasApiKey;
         try
         {
             var candidate = current.Clone();
             candidate.Uri = submittedUri?.Trim() ?? string.Empty;
-            candidate.Username = submittedUsername?.Trim() ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(submittedApiKey))
             {
                 candidate.ApiKey = submittedApiKey.Trim();
@@ -439,7 +434,6 @@ public sealed class KeysModel : PageModel
         {
             _preserveTrueNasInput = true;
             TrueNasUri = submittedUri;
-            TrueNasUsername = submittedUsername;
             TrueNasApiKey = string.Empty;
             ErrorMessage = exception.Message;
             await RecordAsync("Failed", "TrueNAS connection settings update failed.").ConfigureAwait(false);
@@ -648,7 +642,6 @@ public sealed class KeysModel : PageModel
         {
             var trueNas = _trueNasOptions.Current;
             TrueNasUri = trueNas.Uri;
-            TrueNasUsername = trueNas.Username;
             TrueNasApiKey = string.Empty;
             TrueNasAllowInsecureCertificate = trueNas.AllowInsecureCertificate;
             TrueNasReadOnly = trueNas.ReadOnly;

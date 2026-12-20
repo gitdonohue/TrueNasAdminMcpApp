@@ -32,17 +32,7 @@ public sealed class SetupModel : PageModel
 
     [BindProperty]
     [Required]
-    public string Username { get; set; } = string.Empty;
-
-    [BindProperty]
-    [Required]
     public string ApiKey { get; set; } = string.Empty;
-
-    [BindProperty]
-    public string? AdminUsername { get; set; }
-
-    [BindProperty]
-    public string? AdminPassword { get; set; }
 
     [BindProperty]
     [Range(McpAccessPolicy.MinAutoLockdownMinutes, McpAccessPolicy.MaxAutoLockdownMinutes)]
@@ -57,10 +47,6 @@ public sealed class SetupModel : PageModel
     public string? CreatedToken { get; private set; }
 
     public string? ErrorMessage { get; private set; }
-
-    public string? CreatedLocalAdminUsername { get; private set; }
-
-    public string? CreatedTrueNasUsername { get; private set; }
 
     public string AutoLockdownSummary { get; private set; } = string.Empty;
 
@@ -103,24 +89,12 @@ public sealed class SetupModel : PageModel
             {
                 SetupCode = SetupCode,
                 TrueNasUri = TrueNasUri,
-                Username = Username,
                 ApiKey = ApiKey,
-                AdminUsername = AdminUsername,
-                AdminPassword = AdminPassword,
                 AutoLockdownMinutes = AutoLockdownMinutes,
                 AllowInsecureCertificate = AllowInsecureCertificate,
                 ReadOnly = ReadOnly
             }, HttpContext.RequestAborted);
             CreatedToken = created.Token;
-            if (!string.IsNullOrWhiteSpace(Username))
-            {
-                CreatedTrueNasUsername = Username.Trim();
-            }
-
-            if (!string.IsNullOrWhiteSpace(AdminUsername))
-            {
-                CreatedLocalAdminUsername = AdminUsername.Trim();
-            }
 
             AutoLockdownSummary = AutoLockdownMinutes is { } minutes
                 ? $"MCP will lock down automatically after {McpAccessPolicy.FormatDuration(minutes)} unlocked. You can change the timer under Access keys."
@@ -128,8 +102,6 @@ public sealed class SetupModel : PageModel
 
             SetupCode = string.Empty;
             ApiKey = string.Empty;
-            AdminUsername = null;
-            AdminPassword = null;
             var requestIsSecure = HttpContext.Request.IsHttps ||
                 LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
             AdminUrl = requestIsSecure
@@ -152,7 +124,6 @@ public sealed class SetupModel : PageModel
         {
             ErrorMessage = exception.Message;
             ApiKey = string.Empty;
-            AdminPassword = null;
             return Page();
         }
     }

@@ -220,23 +220,23 @@ public sealed class FirstRunPasswordSetupTests : IClassFixture<FirstRunPasswordS
     }
 
     [Fact]
-    public async Task FirstRunSetup_WithLocalAdminCredentials_AllowsPasswordSignIn()
+    public async Task FirstRunSetup_UsesApiKeyOnlyAndOffersTrueNasPasswordSignIn()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = _factory.CreateClient(new() { AllowAutoRedirect = false });
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode!;
         var setupPage = await client.GetStringAsync($"/Setup?code={Uri.EscapeDataString(setupCode)}", cancellationToken);
-        Assert.Contains("name=\"AdminUsername\"", setupPage, StringComparison.Ordinal);
-        Assert.Contains("name=\"AdminPassword\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("name=\"ApiKey\"", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"Username\"", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"AdminUsername\"", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"AdminPassword\"", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Local fallback", setupPage, StringComparison.Ordinal);
 
         using var setupResponse = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["SetupCode"] = setupCode,
             ["TrueNasUri"] = "wss://nas.local/api/current",
-            ["Username"] = "admin",
             ["ApiKey"] = "1-first-run-secret",
-            ["AdminUsername"] = "setup-admin",
-            ["AdminPassword"] = "setup-local-password",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",
             ["__RequestVerificationToken"] = WebAdminIntegrationTests.GetAntiforgeryToken(setupPage)
@@ -244,17 +244,26 @@ public sealed class FirstRunPasswordSetupTests : IClassFixture<FirstRunPasswordS
         var completedPage = await setupResponse.Content.ReadAsStringAsync(cancellationToken);
         Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
         Assert.Contains("SETUP COMPLETE", completedPage, StringComparison.Ordinal);
-        Assert.Contains("setup-admin", completedPage, StringComparison.Ordinal);
         Assert.StartsWith("tmcp_", WebAdminIntegrationTests.CreatedTokenExpression.Match(completedPage).Groups[1].Value, StringComparison.Ordinal);
-        var stored = await File.ReadAllTextAsync(Path.Combine(_factory.DataDirectory, "admin-credentials.json"), cancellationToken);
-        Assert.DoesNotContain("setup-local-password", stored, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_factory.DataDirectory, "admin-credentials.json")));
 
-        using var loginClient = _factory.CreateClient(new() { AllowAutoRedirect = false });
-        var loginPage = await loginClient.GetStringAsync("/Admin/Login", cancellationToken);
-        using var loginResponse = await AdminPasswordIntegrationTests.PostLoginAsync(loginClient, "setup-admin", "setup-local-password", loginPage, cancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
-        using var keysResponse = await loginClient.GetAsync("/Admin/Keys", cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, keysResponse.StatusCode);
-        Assert.Contains("API keys", await keysResponse.Content.ReadAsStringAsync(cancellationToken), StringComparison.Ordinal);
+        _factory.TrueNasAdminAuth.PasswordHandler = (username, password) =>
+            username == "truenas_admin" && password == "nas-password"
+                ? TrueNasAdminAuthResult.Success("truenas_admin")
+                : TrueNasAdminAuthResult.Failure(TrueNasAdminAuthOutcome.InvalidCredentials);
+        try
+        {
+            using var loginClient = _factory.CreateClient(new() { AllowAutoRedirect = false });
+            var loginPage = await loginClient.GetStringAsync("/Admin/Login", cancellationToken);
+            using var loginResponse = await AdminPasswordIntegrationTests.PostLoginAsync(loginClient, "truenas_admin", "nas-password", loginPage, cancellationToken);
+            Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
+            using var keysResponse = await loginClient.GetAsync("/Admin/Keys", cancellationToken);
+            Assert.Equal(HttpStatusCode.OK, keysResponse.StatusCode);
+            Assert.Contains("API keys", await keysResponse.Content.ReadAsStringAsync(cancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            _factory.TrueNasAdminAuth.PasswordHandler = null;
+        }
     }
 }
