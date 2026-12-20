@@ -40,11 +40,14 @@ public sealed class PlaintextRequestGateMiddleware
                     return;
                 }
             }
-            else if (options.Value.AllowInsecureWebCookies || (firstRun.IsSetupRequired() && IsSetupHttpPath(path)))
+            else if (options.Value.AllowInsecureWebCookies || IsStaticAssetPath(path) ||
+                (firstRun.IsSetupRequired() && IsSetupHttpPath(path)))
             {
                 // Development override allows the web UI over HTTP. In production, plain HTTP
                 // is allowed only for the first-run setup wizard and its static assets, and
-                // only until setup completes.
+                // only until setup completes. Static assets stay reachable after completion
+                // because the setup POST flips setup to complete before the browser loads the
+                // completion page's stylesheet and script from the same HTTP listener.
             }
             else
             {
@@ -58,8 +61,12 @@ public sealed class PlaintextRequestGateMiddleware
 
     private static bool IsSetupHttpPath(PathString path)
     {
-        return path == "/" || path.StartsWithSegments("/Setup") ||
-            path.StartsWithSegments("/css") || path.StartsWithSegments("/js");
+        return path == "/" || path.StartsWithSegments("/Setup");
+    }
+
+    private static bool IsStaticAssetPath(PathString path)
+    {
+        return path.StartsWithSegments("/css") || path.StartsWithSegments("/js");
     }
 }
 

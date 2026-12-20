@@ -34,14 +34,14 @@ public sealed class KeysConnectionPageTests : IClassFixture<McpApplicationFactor
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
             ["TrueNasUri"] = "wss://192.168.1.50/api/current",
-            ["TrueNasUsername"] = "root",
             ["TrueNasAllowInsecureCertificate"] = "true",
             ["TrueNasReadOnly"] = "true"
         }, cancellationToken);
         Assert.Contains("TrueNAS connection settings saved", page, StringComparison.Ordinal);
         Assert.Contains("value=\"wss://192.168.1.50/api/current\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("TrueNasUsername", page, StringComparison.Ordinal);
         Assert.Equal("wss://192.168.1.50/api/current", provider.Current.Uri);
-        Assert.Equal("root", provider.Current.Username);
+        Assert.Equal("admin", provider.Current.Username);
         Assert.Equal("1-integration-test-key", provider.Current.ApiKey);
         Assert.True(provider.Current.AllowInsecureCertificate);
         Assert.True(provider.Current.ReadOnly);
@@ -55,7 +55,6 @@ public sealed class KeysConnectionPageTests : IClassFixture<McpApplicationFactor
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
             ["TrueNasUri"] = "https://not-a-websocket",
-            ["TrueNasUsername"] = "root",
             ["TrueNasApiKey"] = "1-new-secret-key",
             ["TrueNasAllowInsecureCertificate"] = "false",
             ["TrueNasReadOnly"] = "false"
@@ -68,7 +67,6 @@ public sealed class KeysConnectionPageTests : IClassFixture<McpApplicationFactor
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
             ["TrueNasUri"] = "wss://192.168.1.50/api/current",
-            ["TrueNasUsername"] = "root",
             ["TrueNasApiKey"] = "1-new-secret-key",
             ["TrueNasAllowInsecureCertificate"] = "false",
             ["TrueNasReadOnly"] = "false"

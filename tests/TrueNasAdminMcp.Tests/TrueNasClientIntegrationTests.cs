@@ -75,12 +75,26 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
         Assert.Equal(2, _authenticationCount);
     }
 
-    private TrueNasClient CreateClient()
+    [Fact]
+    public async Task Client_AuthenticatesWithApiKeyAloneWhenUsernameIsBlank()
+    {
+        await StartServerAsync();
+        await using var client = CreateClient(username: string.Empty);
+
+        var result = await client.CallAsync("system.info", Array.Empty<JsonElement>(), TestContext.Current.CancellationToken);
+
+        Assert.Equal("nas-test", result.GetProperty("hostname").GetString());
+        Assert.True(_authenticated);
+        Assert.Equal(1, _authenticationCount);
+        Assert.Equal(1, _connectionCount);
+    }
+
+    private TrueNasClient CreateClient(string username = "admin")
     {
         var options = Options.Create(new TrueNasOptions
         {
             Uri = _uri!.ToString(),
-            Username = "admin",
+            Username = username,
             ApiKey = "1-correct-key",
             AllowInsecureTransport = true,
             RequestTimeoutSeconds = 5
@@ -167,6 +181,7 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
                 var responseResult = method switch
                 {
                     "auth.login_ex" => Authenticate(request.GetProperty("params")),
+                    "auth.login_with_api_key" => AuthenticateWithApiKey(request.GetProperty("params")),
                     "system.info" => AuthorizedResult("{\"hostname\":\"nas-test\"}"),
                     "pool.query" => AuthorizedResult("[{\"name\":\"tank\"}]"),
                     _ => throw new InvalidOperationException($"Unexpected method: {method}")
@@ -178,7 +193,7 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
                     result = responseResult
                 });
                 await socket.SendAsync(payload, WebSocketMessageType.Text, true, context.RequestAborted);
-                if (method == "auth.login_ex")
+                if (method.StartsWith("auth.", StringComparison.Ordinal))
                 {
                     _authenticationCompleted = true;
                 }
@@ -199,6 +214,14 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
         _authenticated = true;
         Interlocked.Increment(ref _authenticationCount);
         return JsonElement.Parse("{\"response_type\":\"SUCCESS\"}");
+    }
+
+    private JsonElement AuthenticateWithApiKey(JsonElement parameters)
+    {
+        Assert.Equal("1-correct-key", parameters[0].GetString());
+        _authenticated = true;
+        Interlocked.Increment(ref _authenticationCount);
+        return JsonElement.Parse("true");
     }
 
     private JsonElement AuthorizedResult(string json)
