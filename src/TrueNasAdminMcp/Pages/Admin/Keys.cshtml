@@ -59,6 +59,14 @@
                 </div>
                 <small>@(Model.AllowHttpMcp ? $"Plain HTTP is accepted on port {Model.HttpPort}. Bearer tokens and tool traffic are not encrypted." : $"Enable non-HTTPS MCP access below to use this URL on port {Model.HttpPort}. The endpoint is rejected while disabled.")</small>
             </div>
+            <div class="endpoint-card endpoint-admin">
+                <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">HTTPS only</span></div>
+                <div class="url-row">
+                    <input id="admin-page-url" value="@Model.AdminUrl" readonly aria-label="HTTPS admin page URL" />
+                    <button type="button" class="button button-secondary" data-copy-target="admin-page-url">Copy</button>
+                </div>
+                <small>@(Model.CertificateStatus.HasActiveCertificate && !string.IsNullOrWhiteSpace(Model.CertificateStatus.ActiveDomain) ? $"Uses the Let's Encrypt certificate for {Model.CertificateStatus.ActiveDomain} on port {Model.HttpsPort}." : $"Uses the current HTTPS address on port {Model.HttpsPort}.")</small>
+            </div>
         </div>
 
         <div class="access-options" aria-label="MCP access controls">
@@ -95,6 +103,44 @@
                     <button class="button @(Model.AllowAnonymousMcp ? "button-secondary" : "button-danger-small")" type="submit">@(Model.AllowAnonymousMcp ? "Require tokens" : "Allow anonymous")</button>
                 </form>
             </div>
+        </div>
+
+        <div class="certificate-section">
+            <div class="certificate-heading">
+                <div>
+                    <h3>Let's Encrypt HTTPS certificate</h3>
+                    <p>Provide a public DNS domain name to issue a trusted certificate. Validation uses an HTTP-01 challenge on public port 80, forwarded to this app's HTTP port @Model.HttpPort. The certificate is served on the existing HTTPS port @Model.HttpsPort; the HTTPS MCP URL and admin page URL above then switch to the domain.</p>
+                </div>
+                <span class="status-badge @Model.CertificateStatusClass">@Model.CertificateStatusLabel</span>
+            </div>
+            @if (Model.CertificateStatus.HasActiveCertificate)
+            {
+                <div class="certificate-active">
+                    <div><strong>@Model.CertificateStatus.ActiveDomain</strong><small>Certificate valid until @(Model.CertificateStatus.CertificateNotAfterUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "unknown")</small></div>
+                    <span class="status-badge status-active">Trusted TLS active</span>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.CertificateStatus.LastError))
+            {
+                <div class="alert alert-error certificate-error" role="alert"><strong>Last Let's Encrypt request failed.</strong> @Model.CertificateStatus.LastError Ensure the domain's DNS points to this network and public TCP port 80 forwards to this NAS's HTTP port @Model.HttpPort.</div>
+            }
+            <form method="post" asp-page-handler="RequestCertificate" class="certificate-form">
+                <div class="certificate-fields">
+                    <div>
+                        <label asp-for="CertificateDomain">Domain name</label>
+                        <input asp-for="CertificateDomain" placeholder="mcp.example.com" autocomplete="off" spellcheck="false" aria-label="Let's Encrypt domain name" />
+                    </div>
+                    <div>
+                        <label asp-for="CertificateEmail">Contact email</label>
+                        <input asp-for="CertificateEmail" type="email" placeholder="admin@example.com" autocomplete="off" aria-label="Let's Encrypt contact email" />
+                    </div>
+                </div>
+                <label class="checkbox-row certificate-terms">
+                    <input asp-for="AgreeToLetsEncryptTerms" />
+                    <span><strong>I agree to the Let's Encrypt Subscriber Agreement</strong><small>Certificates are requested from Let's Encrypt and renew automatically while this domain remains configured. See the <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Subscriber Agreement</a>.</small></span>
+                </label>
+                <button class="button button-primary" type="submit">@(Model.CertificateStatus.HasActiveCertificate ? "Request / replace certificate" : "Request certificate")</button>
+            </form>
         </div>
     </div>
 </section>

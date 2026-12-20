@@ -20,7 +20,8 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
 - Guided first-run web setup with automatic self-signed HTTPS certificate creation, no token files or PFX required.
-- Admin-controlled HTTPS/HTTP MCP endpoints, optional HTTP and anonymous MCP toggles, and copyable endpoint URLs.
+- Admin-controlled HTTPS/HTTP MCP endpoints, optional HTTP and anonymous MCP toggles, MCP lockdown, and copyable endpoint URLs.
+- Let's Encrypt domain certificates requested from the admin page, served via SNI on the existing HTTPS port, with automatic renewal.
 - Native HTTPS or loopback-only HTTP for a local TLS proxy, health probes, non-root container, and hardened Compose settings.
 - Unit tests, authenticated MCP protocol tests, web administration tests, and first-run setup integration tests.
 
@@ -143,8 +144,28 @@ Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied container
 - `untrusted-setup.pfx` — auto-generated self-signed HTTPS certificate when no trusted PFX is configured.
 - `setup.code` — one-time setup code while setup is pending; deleted after completion.
 - `mcp-access.json` — persisted HTTP-access, anonymous-MCP, and lockdown toggles; written owner-only.
+- `acme/` — Let's Encrypt account key, settings, and issued certificate (`account-key.pem`, `settings.json`, `certificate.pfx`); written owner-only.
 
 The quick-start manifest keeps these files in the TrueNAS-managed `truenas-admin-mcp-data` Docker named volume under the Apps pool. Protect and back up the Apps pool accordingly. The hardened manifests mount an explicit host dataset at `/data`; keep that directory restricted to container UID `1000`. The default history limit is 5000 events.
+
+### Let's Encrypt certificate and custom domain
+
+You can request a trusted Let's Encrypt certificate from the admin page without changing the HTTPS port.
+
+1. Point the domain's public DNS `A`/`AAAA` record at the network that forwards to this NAS.
+2. Forward public TCP port `80` to this NAS's HTTP port `8081` (or map host port `80` to container port `8081` if port 80 is free on the NAS). Let's Encrypt performs HTTP-01 validation by requesting `http://DOMAIN/.well-known/acme-challenge/…`; this app serves that challenge on its HTTP listener. Public TCP port `8443` must also reach this NAS on port `8443` for MCP and admin access.
+3. Open `/Admin/Keys` and find **Let's Encrypt HTTPS certificate** in the MCP connection panel. Enter the domain, a contact email, agree to the Let's Encrypt Subscriber Agreement, and select **Request certificate**.
+4. After validation succeeds, the certificate is stored under `/data/acme/` and served with SNI on port `8443` for that domain. The self-signed setup certificate remains the fallback for IP addresses and other hostnames.
+5. The admin page then shows the domain URLs using the same ports:
+   - HTTPS MCP: `https://DOMAIN:8443/mcp`
+   - HTTP MCP: `http://DOMAIN:8081/mcp`
+   - Admin page: `https://DOMAIN:8443/Admin/Keys`
+
+The quick-start manifest uses `AllowedHosts: "*"`, so the domain works immediately. If you use a hardened manifest with restricted `AllowedHosts`, add the domain to that list.
+
+Renewal runs automatically in the background, starting 30 days before expiry and checking every 12 hours by default. Renewal also uses the HTTP-01 challenge, so keep DNS pointing to this network and public TCP port `80` forwarded to port `8081`. If validation fails, the last error appears on the admin page and the existing certificate remains active until it expires or renewal succeeds. Domain, email, account key, and certificate state are stored owner-only in `/data/acme/` (`settings.json`, `account-key.pem`, `certificate.pfx`); back up this directory with the rest of `/data`.
+
+For testing against the Let's Encrypt staging environment, override `LetsEncrypt__DirectoryUri` with `https://acme-staging-v02.api.letsencrypt.org/directory`.
 
 ### Trusted certificate and pre-provisioned production deployment
 
@@ -219,6 +240,9 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__HttpPort` | `8081` | External HTTP port shown in the admin UI URLs |
 | `Mcp__HttpsPort` | `8443` | HTTPS port used for the displayed URL when administered over HTTP (dev only) |
 | `Mcp__PublicBaseUrl` | empty | Optional HTTPS base URL (for example `https://truenas.local:8443`) used to print the full HTTP and HTTPS first-run setup URLs in logs; the HTTP URL uses `Mcp__HttpPort` on the same host |
+| `LetsEncrypt__DirectoryUri` | `https://acme-v02.api.letsencrypt.org/directory` | ACME directory URL; set to the Let's Encrypt staging directory for testing |
+| `LetsEncrypt__RenewalDaysBeforeExpiry` | `30` | Start automatic renewal when the active certificate has this many days or fewer remaining (1–90) |
+| `LetsEncrypt__RenewalCheckHours` | `12` | Hours between background renewal checks (1–168) |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | User linked to the TrueNAS API key; can be supplied by first-run setup |
 | `TrueNas__ApiKey` | none | TrueNAS API key; can be supplied by first-run setup |

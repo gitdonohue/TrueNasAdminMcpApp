@@ -57,6 +57,23 @@ public static class OptionsValidation
         }
     }
 
+    public static void ValidateLetsEncrypt(LetsEncryptOptions options)
+    {
+        var failures = new List<string>();
+        if (!Uri.TryCreate(options.DirectoryUri, UriKind.Absolute, out var directoryUri) ||
+            (directoryUri.Scheme != Uri.UriSchemeHttp && directoryUri.Scheme != Uri.UriSchemeHttps))
+        {
+            failures.Add("LetsEncrypt:DirectoryUri must be an absolute http:// or https:// ACME directory URL.");
+        }
+
+        ValidateRange(failures, options.RenewalDaysBeforeExpiry, 1, 90, "LetsEncrypt:RenewalDaysBeforeExpiry", 1, 90);
+        ValidateRange(failures, options.RenewalCheckHours, 1, 168, "LetsEncrypt:RenewalCheckHours", 1, 168);
+        if (failures.Count > 0)
+        {
+            throw new OptionsValidationException(LetsEncryptOptions.SectionName, typeof(LetsEncryptOptions), failures);
+        }
+    }
+
     public static void ValidateTrueNas(TrueNasOptions options)
     {
         ResolveFileSecret(options.ApiKey, options.ApiKeyFile, "TrueNas:ApiKeyFile", value => options.ApiKey = value);
