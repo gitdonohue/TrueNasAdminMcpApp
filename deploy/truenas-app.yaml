@@ -1,7 +1,7 @@
 # Zero-edit quick installation: Apps > Discover Apps > Custom App > Install via YAML.
 # Paste as-is. Configuration, API key, storage initialization, and setup code are handled in the app.
 # Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
-# Port 8443 serves HTTPS. Port 8080 is the optional plain-HTTP MCP listener; it rejects MCP until
+# Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
 services:
   truenas-admin-mcp:
@@ -9,13 +9,13 @@ services:
     restart: unless-stopped
     ports:
       - "8443:8443"
-      - "8080:8080"
+      - "8081:8081"
     environment:
-      ASPNETCORE_URLS: "https://+:8443;http://+:8080"
+      ASPNETCORE_URLS: "https://+:8443;http://+:8081"
       HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
       AllowedHosts: "*"
       Mcp__DataDirectory: "/data"
-      Mcp__HttpPort: "8080"
+      Mcp__HttpPort: "8081"
       Mcp__HttpsPort: "8443"
     volumes:
       - truenas-admin-mcp-data:/data

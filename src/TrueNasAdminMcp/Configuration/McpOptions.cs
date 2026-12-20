@@ -14,7 +14,7 @@ public sealed class McpOptions
 
     public bool AllowInsecureWebCookies { get; set; }
 
-    public int HttpPort { get; set; } = 8080;
+    public int HttpPort { get; set; } = 8081;
 
     public int HttpsPort { get; set; } = 8443;
 }

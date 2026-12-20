@@ -58,7 +58,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
 2. Paste [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) **as-is** into the custom configuration. Do not edit any values.
-3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8080`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8080 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs.
+3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8081`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs.
 
 ### 3. Complete setup in the browser
 
@@ -73,7 +73,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated administrator token **once**.
 5. Copy the administrator token immediately, then continue to the administration UI. The **Access keys** page shows copyable HTTPS and HTTP MCP URLs, lets you enable optional non-HTTPS or anonymous MCP access, and lets you create separate MCP client keys (including 1-day keys).
 
-MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled in the admin UI—`http://NAS_HOST:8080/mcp`. Plain HTTP requests to any other path are rejected, so the admin UI and setup wizard remain HTTPS-only.
+MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled in the admin UI—`http://NAS_HOST:8081/mcp`. Plain HTTP requests to any other path are rejected, so the admin UI and setup wizard remain HTTPS-only.
 
 > The zero-edit quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so it works without knowing the NAS address in advance. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
 
@@ -149,7 +149,7 @@ When supplying a custom certificate, keep `AllowedHosts` and the certificate SAN
 
 ### HTTP only behind a local TLS reverse proxy
 
-If a reverse proxy on the same NAS terminates TLS, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml). Its container port is bound **only to `127.0.0.1`** and is not reachable from the LAN. Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. Forwarding headers are trusted only from loopback proxies. Do not republish port 8080 on another interface: the bearer token and administrative traffic would otherwise cross the network unencrypted.
+If a reverse proxy on the same NAS terminates TLS, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml). Its container port is bound **only to `127.0.0.1`** and is not reachable from the LAN. Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. Forwarding headers are trusted only from loopback proxies. Do not republish port 8081 on another interface: the bearer token and administrative traffic would otherwise cross the network unencrypted.
 
 A local health probe accepts the container's own HTTPS certificate because it only connects to loopback. This does not relax TrueNAS or remote client certificate validation.
 
@@ -211,7 +211,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for saved configuration, key hashes, and activity history |
 | `Mcp__ActivityRetention` | `5000` | Maximum retained activity events, from 100 to 100000 |
 | `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies and non-MCP HTTP pages over direct HTTP |
-| `Mcp__HttpPort` | `8080` | External HTTP port shown in the admin UI URLs |
+| `Mcp__HttpPort` | `8081` | External HTTP port shown in the admin UI URLs |
 | `Mcp__HttpsPort` | `8443` | HTTPS port used for the displayed URL when administered over HTTP (dev only) |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | User linked to the TrueNAS API key; can be supplied by first-run setup |
@@ -229,8 +229,8 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `TrueNas__MaxQueryResults` | `200` | Maximum default/enforced query limit |
 | `TrueNas__MaxResultCharacters` | `250000` | Truncate larger tool results with guidance to narrow the query |
 | `AllowedHosts` | loopback only | Semicolon-separated MCP listener host names/IPs |
-| `ASPNETCORE_URLS` | `http://+:8080` | Listener URL(s); the simple manifest sets `https://+:8443` |
-| `HEALTHCHECK_URL` | `http://127.0.0.1:8080/health/live` | Loopback URL used by the container health check |
+| `ASPNETCORE_URLS` | `http://+:8081` | Listener URL(s); the simple manifest sets `https://+:8443` |
+| `HEALTHCHECK_URL` | `http://127.0.0.1:8081/health/live` | Loopback URL used by the container health check |
 
 The simple manifest uses the first-run wizard, which writes `truenas-settings.json` and an owner-only `truenas_api_key` into `/data`. The hardened production manifests instead use file-based `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile` settings so pre-provisioned credentials are not embedded in the Compose definition and interactive setup is skipped. Inline settings remain available for local development and orchestrators with suitable secret injection.
 
