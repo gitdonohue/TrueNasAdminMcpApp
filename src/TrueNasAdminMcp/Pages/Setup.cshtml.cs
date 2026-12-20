@@ -45,7 +45,18 @@ public sealed class SetupModel : PageModel
 
     public IActionResult OnGet()
     {
-        return _firstRun.IsSetupRequired() ? Page() : RedirectToPage("/Admin/Login");
+        if (!_firstRun.IsSetupRequired())
+        {
+            return RedirectToPage("/Admin/Login");
+        }
+
+        var host = Request.Host.Host;
+        if (!string.IsNullOrWhiteSpace(host) && Uri.CheckHostName(host.Trim('[', ']')) != UriHostNameType.Unknown)
+        {
+            TrueNasUri = $"wss://{host}/api/current";
+        }
+
+        return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
