@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
-using TrueNasAdminMcp.LetsEncrypt;
 using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.TrueNas;
 
@@ -16,24 +15,20 @@ public sealed class KeysModel : PageModel
     private readonly IApiKeyService _apiKeys;
     private readonly IActivityLog _activity;
     private readonly IMcpAccessPolicy _accessPolicy;
-    private readonly ILetsEncryptService _letsEncrypt;
     private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly McpOptions _mcpOptions;
-    private bool _preserveCertificateInput;
     private bool _preserveTrueNasInput;
 
     public KeysModel(
         IApiKeyService apiKeys,
         IActivityLog activity,
         IMcpAccessPolicy accessPolicy,
-        ILetsEncryptService letsEncrypt,
         TrueNasOptionsProvider trueNasOptions,
         IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
         _activity = activity;
         _accessPolicy = accessPolicy;
-        _letsEncrypt = letsEncrypt;
         _trueNasOptions = trueNasOptions;
         _mcpOptions = mcpOptions.Value;
     }
@@ -51,15 +46,6 @@ public sealed class KeysModel : PageModel
     [BindProperty]
     [Range(1, 3650)]
     public int? ExpiresInDays { get; set; } = 90;
-
-    [BindProperty]
-    public string? CertificateDomain { get; set; }
-
-    [BindProperty]
-    public string? CertificateEmail { get; set; }
-
-    [BindProperty]
-    public bool AgreeToLetsEncryptTerms { get; set; }
 
     [BindProperty]
     public string? TrueNasUri { get; set; }
@@ -97,20 +83,6 @@ public sealed class KeysModel : PageModel
     public string AdminUrl { get; private set; } = string.Empty;
 
     public string LocalProxyPortSummary { get; private set; } = string.Empty;
-
-    public LetsEncryptStatus CertificateStatus { get; private set; } = new(string.Empty, string.Empty, null, false, null, null, null, null, null, null, false);
-
-    public string CertificateStatusLabel => CertificateStatus.IsBusy
-        ? "Requesting"
-        : CertificateStatus.HasActiveCertificate
-            ? "Active"
-            : !string.IsNullOrWhiteSpace(CertificateStatus.LastError) ? "Error" : "Not configured";
-
-    public string CertificateStatusClass => CertificateStatus.IsBusy
-        ? "status-expired"
-        : CertificateStatus.HasActiveCertificate
-            ? "status-active"
-            : !string.IsNullOrWhiteSpace(CertificateStatus.LastError) ? "status-revoked" : "status-neutral";
 
     public int HttpPort => _mcpOptions.HttpPort;
 
@@ -231,35 +203,6 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostRequestCertificateAsync()
-    {
-        var submittedDomain = CertificateDomain;
-        var submittedEmail = CertificateEmail;
-        try
-        {
-            var status = await _letsEncrypt
-                .RequestCertificateAsync(submittedDomain, submittedEmail, AgreeToLetsEncryptTerms, HttpContext.RequestAborted)
-                .ConfigureAwait(false);
-            CertificateDomain = status.RequestedDomain;
-            CertificateEmail = status.Email;
-            AgreeToLetsEncryptTerms = false;
-            StatusMessage = $"Let's Encrypt certificate issued for {status.ActiveDomain}. HTTPS MCP and admin page URLs now use https://{status.ActiveDomain}:{_mcpOptions.HttpsPort}.";
-            await RecordAsync("Updated", $"Let's Encrypt certificate issued for '{status.ActiveDomain}'.").ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            _preserveCertificateInput = true;
-            CertificateDomain = submittedDomain;
-            CertificateEmail = submittedEmail;
-            AgreeToLetsEncryptTerms = false;
-            ErrorMessage = exception.Message;
-            await RecordAsync("Failed", "Let's Encrypt certificate request failed.").ConfigureAwait(false);
-        }
-
-        LoadState();
-        return Page();
-    }
-
     public async Task<IActionResult> OnPostSaveTrueNasConnectionAsync()
     {
         var current = _trueNasOptions.Current;
@@ -326,7 +269,6 @@ public sealed class KeysModel : PageModel
         AllowHttpMcp = _accessPolicy.AllowHttpMcp;
         AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
         Lockdown = _accessPolicy.Lockdown;
-        CertificateStatus = _letsEncrypt.GetStatus();
         var localProxyEndpoints = new List<string>();
         if (_mcpOptions.LocalMcpHttpPort > 0)
         {
@@ -339,19 +281,6 @@ public sealed class KeysModel : PageModel
         }
 
         LocalProxyPortSummary = string.Join(" · ", localProxyEndpoints);
-        if (!_preserveCertificateInput)
-        {
-            if (string.IsNullOrEmpty(CertificateDomain))
-            {
-                CertificateDomain = CertificateStatus.RequestedDomain;
-            }
-
-            if (string.IsNullOrEmpty(CertificateEmail))
-            {
-                CertificateEmail = CertificateStatus.Email;
-            }
-        }
-
         if (!_preserveTrueNasInput)
         {
             var trueNas = _trueNasOptions.Current;
@@ -369,21 +298,11 @@ public sealed class KeysModel : PageModel
         }
 
         var formattedHost = FormatHost(host);
-        if (CertificateStatus.HasActiveCertificate && !string.IsNullOrWhiteSpace(CertificateStatus.ActiveDomain))
-        {
-            var domain = CertificateStatus.ActiveDomain;
-            McpHttpsUrl = $"https://{domain}:{_mcpOptions.HttpsPort}/mcp";
-            McpHttpUrl = $"http://{domain}:{_mcpOptions.HttpPort}/mcp";
-            AdminUrl = $"https://{domain}:{_mcpOptions.HttpsPort}/Admin/Keys";
-        }
-        else
-        {
-            var isLocalAdminProxy = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
-            var httpsHost = Request.IsHttps || isLocalAdminProxy ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
-            McpHttpsUrl = $"https://{httpsHost}/mcp";
-            McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
-            AdminUrl = $"https://{httpsHost}/Admin/Keys";
-        }
+        var isLocalAdminProxy = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
+        var httpsHost = Request.IsHttps || isLocalAdminProxy ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
+        McpHttpsUrl = $"https://{httpsHost}/mcp";
+        McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
+        AdminUrl = $"https://{httpsHost}/Admin/Keys";
     }
 
     private static string FormatHost(string host)

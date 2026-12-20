@@ -38,19 +38,6 @@
           "xunit.v3.mtp-v1": "[3.2.1]"
         }
       },
-      "BouncyCastle.Cryptography": {
-        "type": "Transitive",
-        "resolved": "2.7.0",
-        "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
-      },
-      "Certes": {
-        "type": "Transitive",
-        "resolved": "4.1.0",
-        "contentHash": "xlkcd2hCg397+bCUOvFWqXbPqsHW+WMYZTVutFfQT+04y5asJysCZbIOGnaa8E6PptBBzR+E+e8UZSFj9XlnDw==",
-        "dependencies": {
-          "BouncyCastle.Cryptography": "2.7.0"
-        }
-      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -524,7 +511,6 @@
       "truenasadminmcp": {
         "type": "Project",
         "dependencies": {
-          "Certes": "[4.1.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )"
         }
       }

@@ -1,5 +1,5 @@
 # HTTP is bound to NAS loopback ONLY for a TLS reverse proxy running on the same NAS.
-# Port 8081 is the general HTTP listener (health/ACME/optional direct HTTP MCP); port 8082
+# Port 8081 is the general HTTP listener (health/optional direct HTTP MCP); port 8082
 # serves only MCP routes; port 8083 serves only the admin page and its assets.
 # Do not change these to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
 services:

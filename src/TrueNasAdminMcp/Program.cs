@@ -14,7 +14,6 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
 using TrueNasAdminMcp;
 using TrueNasAdminMcp.Configuration;
-using TrueNasAdminMcp.LetsEncrypt;
 using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.Tools;
 using TrueNasAdminMcp.TrueNas;
@@ -30,9 +29,6 @@ FirstRunCertificate.EnsureConfigured(builder.Configuration);
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
     .Configure(OptionsValidation.ValidateMcp);
-builder.Services.AddOptions<LetsEncryptOptions>()
-    .Bind(builder.Configuration.GetSection(LetsEncryptOptions.SectionName))
-    .Configure(OptionsValidation.ValidateLetsEncrypt);
 builder.Services.AddOptions<TrueNasOptions>()
     .Bind(builder.Configuration.GetSection(TrueNasOptions.SectionName))
     .Configure<IOptions<McpOptions>>((options, mcpOptions) =>
@@ -108,15 +104,7 @@ builder.Services.AddSingleton<IApiKeyService, ApiKeyService>();
 builder.Services.AddSingleton<IActivityLog, ActivityLog>();
 builder.Services.AddSingleton<IFirstRunService, FirstRunService>();
 builder.Services.AddSingleton<IMcpAccessPolicy, McpAccessPolicy>();
-builder.Services.AddSingleton(sp => new LetsEncryptStore(sp.GetRequiredService<IOptions<McpOptions>>().Value.DataDirectory));
-builder.Services.AddSingleton<LetsEncryptCertificateRegistry>();
-builder.Services.AddSingleton<ILetsEncryptCertificateRegistry>(sp => sp.GetRequiredService<LetsEncryptCertificateRegistry>());
 builder.Services.AddSingleton<IConfigureOptions<KestrelServerOptions>, ConfigureKestrelOptions>();
-builder.Services.AddSingleton<LetsEncryptChallengeStore>();
-builder.Services.AddHttpClient("acme", client => client.Timeout = TimeSpan.FromSeconds(100));
-builder.Services.AddSingleton<ILetsEncryptAcmeIssuer, CertesAcmeIssuer>();
-builder.Services.AddSingleton<ILetsEncryptService, LetsEncryptCertificateService>();
-builder.Services.AddHostedService<LetsEncryptRenewalService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -152,10 +140,8 @@ var app = builder.Build();
 
 // Resolve options before accepting traffic so missing or unsafe secrets fail fast.
 var mcpOptions = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
-_ = app.Services.GetRequiredService<IOptions<LetsEncryptOptions>>().Value;
 _ = app.Services.GetRequiredService<IApiKeyService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
-_ = app.Services.GetRequiredService<ILetsEncryptService>();
 _ = app.Services.GetRequiredService<TrueNasOptionsProvider>();
 var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
 if (mcpAccess.AllowHttpMcp)
@@ -277,8 +263,7 @@ app.Use(async (context, next) =>
         }
 
         if (!path.StartsWithSegments("/Setup") && !path.StartsWithSegments("/css") &&
-            !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live") &&
-            !path.StartsWithSegments("/.well-known/acme-challenge"))
+            !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live"))
         {
             var setupCode = Uri.EscapeDataString(setup.SetupCode ?? string.Empty);
             context.Response.Redirect($"/Setup?code={setupCode}");
@@ -301,10 +286,6 @@ app.UseMiddleware<ActivityMiddleware>();
 app.UseMiddleware<McpAuthenticationGateMiddleware>();
 app.UseAuthorization();
 
-app.MapGet("/.well-known/acme-challenge/{token}", (string token, LetsEncryptChallengeStore challenges) =>
-    challenges.TryGetValue(token, out var keyAuthorization)
-        ? Results.Text(keyAuthorization, "text/plain")
-        : Results.NotFound()).AllowAnonymous();
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" })).AllowAnonymous();
 app.MapGet("/", () => Results.Ok(new
