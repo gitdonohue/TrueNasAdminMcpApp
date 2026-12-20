@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using TrueNasAdminMcp.Security;
+using TrueNasAdminMcp.TrueNas;
 using Xunit;
 
 namespace TrueNasAdminMcp.Tests;
@@ -25,7 +26,8 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         setupRequest.Headers.Host = "192.168.1.50:8443";
         using var setupResponse = await client.SendAsync(setupRequest, TestContext.Current.CancellationToken);
         var setupPage = await setupResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("value=\"wss://192.168.1.50/api/current\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("name=\"TrueNasHost\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("value=\"192.168.1.50\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("value=\"setup-query-prefill\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("name=\"AutoLockdownMinutes\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("Indefinitely", setupPage, StringComparison.Ordinal);
@@ -34,7 +36,7 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["SetupCode"] = setupCode!,
-            ["TrueNasUri"] = "wss://nas.local/api/current",
+            ["TrueNasHost"] = "nas.local",
             ["ApiKey"] = "1-first-run-secret",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",
@@ -46,6 +48,9 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         Assert.Contains("1 hour", completedPage, StringComparison.Ordinal);
         var token = WebAdminIntegrationTests.CreatedTokenExpression.Match(completedPage).Groups[1].Value;
         Assert.StartsWith("tmcp_", token, StringComparison.Ordinal);
+        Assert.Equal(
+            "wss://nas.local/api/current",
+            _factory.Services.GetRequiredService<TrueNasOptionsProvider>().Current.Uri);
         var accessPolicy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
         Assert.Equal(60, accessPolicy.AutoLockdownMinutes);
         Assert.NotNull(accessPolicy.AutoLockdownAtUtc);

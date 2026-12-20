@@ -235,7 +235,7 @@ public sealed class FirstRunPasswordSetupTests : IClassFixture<FirstRunPasswordS
         using var setupResponse = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["SetupCode"] = setupCode,
-            ["TrueNasUri"] = "wss://nas.local/api/current",
+            ["TrueNasHost"] = "nas.local",
             ["ApiKey"] = "1-first-run-secret",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",
