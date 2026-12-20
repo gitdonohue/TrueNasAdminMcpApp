@@ -7,7 +7,7 @@ using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Tests;
 
-public sealed class McpApplicationFactory : WebApplicationFactory<Program>
+public class McpApplicationFactory : WebApplicationFactory<Program>
 {
     public const string BearerToken = "integration-test-token-0123456789abcdef";
 
@@ -15,21 +15,28 @@ public sealed class McpApplicationFactory : WebApplicationFactory<Program>
 
     public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "truenas-admin-mcp-tests", Guid.NewGuid().ToString("N"));
 
+    public virtual bool UseFirstRunConfiguration => false;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
                 ["AllowedHosts"] = "*",
-                ["Mcp:BearerToken"] = BearerToken,
                 ["Mcp:DataDirectory"] = DataDirectory,
-                ["Mcp:AllowInsecureWebCookies"] = "true",
-                ["TrueNas:Uri"] = "wss://localhost/api/current",
-                ["TrueNas:Username"] = "admin",
-                ["TrueNas:ApiKey"] = "1-integration-test-key"
-            });
+                ["Mcp:AllowInsecureWebCookies"] = "true"
+            };
+            if (!UseFirstRunConfiguration)
+            {
+                settings["Mcp:BearerToken"] = BearerToken;
+                settings["TrueNas:Uri"] = "wss://localhost/api/current";
+                settings["TrueNas:Username"] = "admin";
+                settings["TrueNas:ApiKey"] = "1-integration-test-key";
+            }
+
+            configuration.AddInMemoryCollection(settings);
         });
         builder.ConfigureServices(services =>
         {

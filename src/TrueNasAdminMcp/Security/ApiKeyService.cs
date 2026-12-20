@@ -45,7 +45,7 @@ public sealed class ApiKeyService : IApiKeyService, IDisposable
 
         var suppliedBytes = Encoding.UTF8.GetBytes(token);
         var bootstrapBytes = Encoding.UTF8.GetBytes(_options.BearerToken);
-        if (suppliedBytes.Length == bootstrapBytes.Length && CryptographicOperations.FixedTimeEquals(suppliedBytes, bootstrapBytes))
+        if (bootstrapBytes.Length > 0 && suppliedBytes.Length == bootstrapBytes.Length && CryptographicOperations.FixedTimeEquals(suppliedBytes, bootstrapBytes))
         {
             return new ValidatedApiKey("bootstrap", "Bootstrap administrator", ApiKeyRoles.Administrator);
         }

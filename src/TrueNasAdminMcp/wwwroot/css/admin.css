@@ -168,6 +168,27 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 .input-action:hover { color: var(--text); background: var(--surface-raised); }
 .login-card .form-footnote { margin: 18px 0 0; text-align: center; font-size: 0.65rem; }
 
+.setup-container { display: grid; min-height: 100vh; grid-template-columns: minmax(400px, 0.9fr) minmax(520px, 1.1fr); }
+.setup-intro { display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(38px, 6vw, 90px); border-right: 1px solid var(--border); background: radial-gradient(circle at 30% 40%, rgba(53, 212, 173, 0.1), transparent 40%), #0a1525; }
+.setup-intro > .brand { margin-bottom: 70px; }
+.setup-intro h1 { font-size: clamp(2.3rem, 4vw, 3.8rem); line-height: 1.06; }
+.setup-intro > p { max-width: 520px; font-size: 0.85rem; }
+.setup-steps { display: grid; gap: 22px; margin: 40px 0 0; padding: 0; list-style: none; }
+.setup-steps li { display: flex; gap: 14px; }
+.setup-steps li > span { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(53, 212, 173, 0.3); border-radius: 50%; color: var(--accent); background: var(--accent-soft); font-size: 0.68rem; font-weight: 750; }
+.setup-steps strong { font-size: 0.77rem; }
+.setup-steps p { margin: 4px 0 0; font-size: 0.68rem; }
+.setup-form-section { display: grid; place-items: center; padding: 35px; }
+.setup-card { width: min(100%, 540px); padding: 32px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.setup-card h2 { font-size: 1.45rem; }
+.setup-card label:not(.checkbox-row) { display: block; margin: 17px 0 7px; color: #c7d3e1; font-size: 0.72rem; font-weight: 650; }
+.setup-card .button-full { margin-top: 22px; }
+.checkbox-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 20px; }
+.checkbox-row input { margin-top: 2px; }
+.checkbox-row strong { display: block; color: #c7d3e1; font-size: 0.7rem; }
+.checkbox-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.63rem; line-height: 1.45; }
+.setup-card.secret-reveal { display: grid; gap: 15px; margin: 0; }
+
 @media (max-width: 1250px) {
   .content-grid { grid-template-columns: 1fr; }
   .create-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
@@ -179,6 +200,10 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 }
 
 @media (max-width: 900px) {
+  .setup-container { grid-template-columns: 1fr; }
+  .setup-intro { padding: 35px; }
+  .setup-intro > .brand { margin-bottom: 45px; }
+  .setup-form-section { padding: 25px 20px; }
   .sidebar { display: none; }
   .main-content { margin-left: 0; padding: 25px 22px 45px; }
   .mobile-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }

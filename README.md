@@ -19,8 +19,9 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Write confirmation and optional server-enforced read-only mode.
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
+- Guided first-run web setup with automatic self-signed HTTPS certificate creation, no token files or PFX required.
 - Native HTTPS or loopback-only HTTP for a local TLS proxy, health probes, non-root container, and hardened Compose settings.
-- Unit tests and an authenticated MCP protocol integration test.
+- Unit tests, authenticated MCP protocol tests, web administration tests, and first-run setup integration tests.
 
 ## MCP tools
 
@@ -44,55 +45,70 @@ The app targets TrueNAS SCALE **25.04 and later** and the versioned `wss://HOST/
 
 Use API versions/method schemas appropriate to the NAS release. `truenas_list_methods` reads the method catalog from the target machine rather than relying on a hard-coded API version.
 
-## Deploy on TrueNAS SCALE (recommended HTTPS)
+## Deploy on TrueNAS SCALE (simple first-run setup)
 
-### 1. Create credentials and secret files
+No token files, API-key files, or PFX certificate are required before the first start. The app starts in first-run mode, prints a one-time setup code in its logs, and serves a configuration wizard at `/Setup`. It also creates a self-signed HTTPS certificate automatically when no PFX is configured.
 
-1. In TrueNAS, create or select a dedicated user with only the roles this integration needs. Full arbitrary administration requires corresponding write privileges; monitoring can use a read-only administrator role.
-2. Create a user-linked API key from **Credentials / API Keys** (the exact menu varies by SCALE release), and copy it immediately.
-3. Generate an independent MCP bearer token, for example:
+### 1. Create a TrueNAS API key
 
-   ```bash
-   openssl rand -base64 48
-   ```
+In TrueNAS, create or select a dedicated user with the roles the integration needs. Full administration requires corresponding write privileges; monitoring can use a read-only administrator role. Create a user-linked API key from **Credentials → API Keys** (the exact menu varies by SCALE release), and copy it immediately.
 
-   Do not reuse the TrueNAS API key as the MCP token.
-4. On a persistent dataset, create `secrets/mcp_token` and `secrets/truenas_api_key` containing the respective values. See [`deploy/README.md`](deploy/README.md) for the expected layout. Restrict both files to container UID `1000` with no group/other access (mode `0400` where host ACLs permit).
-5. Create a **passwordless** PKCS#12/PFX server certificate whose SAN matches the MCP DNS name. Store it as `tls/server.pfx` beside `secrets/` and restrict it to UID `1000` as well; it contains a private key. A passwordless PFX avoids storing a PFX password in Compose.
+### 2. Create the persistent data directory
 
-### 2. Install the custom app
+Run this once on the TrueNAS Shell, replacing `tank` with your pool name:
+
+```bash
+install -d -m 700 -o 1000 -g 1000 /mnt/tank/apps/truenas-admin-mcp/data
+```
+
+The container runs as UID `1000` and stores configuration, hashed keys, and activity history in this directory.
+
+### 3. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. Copy [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) into the custom configuration. The identical `deploy/truenas-app-https.yaml` name is also retained for convenience.
-3. Replace every `CHANGE_ME` value, including the pool, certificate/secret paths, NAS address, and public hosts. The application deliberately refuses known credential placeholders.
-4. Set `TrueNas__Uri` to the NAS's **actual IP or DNS name**, not `localhost` (that would be the container itself).
-5. Set `AllowedHosts` to a semicolon-separated list of the exact names/IPs clients will use in the MCP URL, without schemes or ports. Include both DNS and IP if both will be used.
-6. Save and start the app. Kestrel serves HTTPS directly; no reverse proxy is required.
+2. Copy [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) into the custom configuration.
+3. Replace `CHANGE_ME_POOL` with your pool name and `CHANGE_ME_NAS_HOST` with the NAS IP or DNS name clients will use. If clients use both a DNS name and an IP, list both separated by semicolons in `AllowedHosts`.
+4. Save and start the app. No certificate, token file, or API-key file needs to be created beforehand.
 
-The MCP URL is then `https://DNS_NAME:8443/mcp`.
+### 4. Complete setup in the browser
 
-### 3. Connect an MCP client
+1. Open `https://NAS_HOST:8443`. First-run mode redirects you to `/Setup`. Accept the browser warning for the self-signed setup certificate; traffic is encrypted, but the certificate is not yet from a trusted authority.
+2. Open the app logs in the TrueNAS UI and copy the setup code from this line:
 
-Configuration varies by client. The common remote-server shape is:
+   ```text
+   First-run setup is required. Open /Setup and enter this one-time setup code: setup-…
+   ```
+
+3. In the wizard, enter the setup code, the TrueNAS URI (for example `wss://192.168.1.10/api/current`—use the NAS IP or hostname, **not** container `localhost`), the API-key owner's username, and the API key. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
+4. Submit the form. The app validates the settings, stores the connection configuration in its protected data directory, and displays the generated administrator token **once**.
+5. Copy the administrator token immediately, then continue to the administration UI. You can create separate MCP client keys under **Access keys**.
+
+MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoint is `https://NAS_HOST:8443/mcp`.
+
+> The auto-generated certificate is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, install a trusted PFX certificate as described below.
+
+### 5. Connect an MCP client
+
+Create an MCP client key in **Access keys**, then configure the client:
 
 ```json
 {
   "mcpServers": {
     "truenas": {
-      "url": "https://DNS_NAME:8443/mcp",
+      "url": "https://NAS_HOST:8443/mcp",
       "headers": {
-        "Authorization": "Bearer YOUR_LONG_RANDOM_MCP_TOKEN"
+        "Authorization": "Bearer YOUR_MCP_CLIENT_TOKEN"
       }
     }
   }
 }
 ```
 
-This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client.
+This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client. The client must trust the HTTPS certificate.
 
 ## Web key management and activity monitoring
 
-Open `https://DNS_NAME:8443/Admin/Keys` and sign in with an **administrator** bearer key. The original `Mcp__BearerToken`/`Mcp__BearerTokenFile` value is the bootstrap administrator and remains available for recovery. Client-only keys can call MCP but cannot sign into the web interface.
+After first-run setup, open `https://NAS_HOST:8443/Admin/Keys` and sign in with an administrator token. In hardened pre-provisioned deployments, the original `Mcp__BearerToken`/`Mcp__BearerTokenFile` value is the bootstrap administrator and remains available for recovery. Client-only keys can call MCP but cannot sign into the web interface.
 
 The **Keys** view can:
 
@@ -105,10 +121,20 @@ The **Activity** view provides searchable, filterable history for MCP requests, 
 
 Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied containers):
 
+- `truenas-settings.json` — connection settings saved by the setup wizard.
+- `truenas_api_key` — TrueNAS API key saved by the setup wizard; written owner-only.
 - `keys.json` — managed key hashes and metadata; protect and back up this file.
 - `activity.jsonl` — bounded activity history, compacted periodically to the configured retention.
+- `untrusted-setup.pfx` — auto-generated self-signed HTTPS certificate when no trusted PFX is configured.
+- `setup.code` — one-time setup code while setup is pending; deleted after completion.
 
-The supplied manifests mount a persistent host dataset at `/data`, writable only by container UID `1000`. Do not make this directory publicly readable or writable. The default history limit is 5000 events.
+The supplied manifests mount a persistent host dataset at `/data`, restricted to container UID `1000`. Do not make this directory publicly readable or writable. The default history limit is 5000 events.
+
+### Trusted certificate and pre-provisioned production deployment
+
+For production, provide a trusted PFX and override Kestrel's certificate configuration, or use [`deploy/truenas-app-https.yaml`](deploy/truenas-app-https.yaml), which mounts pre-provisioned token/API-key files, a passwordless trusted PFX, and persistent data. See [`deploy/README.md`](deploy/README.md) for the expected file layout.
+
+When supplying a custom certificate, keep `AllowedHosts` and the certificate SAN aligned with the hostname clients use. The automatically generated certificate's SAN is built from `AllowedHosts` on first start; delete `data/untrusted-setup.pfx` only if you intentionally want it regenerated for changed hosts.
 
 ### HTTP only behind a local TLS reverse proxy
 
@@ -169,14 +195,14 @@ ASP.NET configuration environment variables use double underscores for nested ke
 
 | Environment variable | Default | Description |
 | --- | --- | --- |
-| `Mcp__BearerToken` | none | Required MCP bearer token; at least 32 UTF-8 bytes |
-| `Mcp__BearerTokenFile` | none | Read the MCP token from a file instead of inline; do not set both |
-| `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for key hashes and activity history |
+| `Mcp__BearerToken` | none | Optional bootstrap administrator token (at least 32 UTF-8 bytes). Leave unset to use first-run web setup. |
+| `Mcp__BearerTokenFile` | none | Read the bootstrap token from a file instead of inline; do not set both |
+| `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for saved configuration, key hashes, and activity history |
 | `Mcp__ActivityRetention` | `5000` | Maximum retained activity events, from 100 to 100000 |
 | `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies over direct HTTP |
-| `TrueNas__Uri` | `wss://localhost/api/current` | Required target JSON-RPC WebSocket URI |
-| `TrueNas__Username` | none | User linked to the TrueNAS API key |
-| `TrueNas__ApiKey` | none | TrueNAS API key |
+| `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
+| `TrueNas__Username` | none | User linked to the TrueNAS API key; can be supplied by first-run setup |
+| `TrueNas__ApiKey` | none | TrueNAS API key; can be supplied by first-run setup |
 | `TrueNas__ApiKeyFile` | none | Read the TrueNAS key from a file instead of inline; do not set both |
 | `TrueNas__AllowInsecureTransport` | `false` | Allow plaintext `ws://` upstream |
 | `TrueNas__AllowInsecureCertificate` | `false` | Disable upstream certificate verification |
@@ -190,10 +216,10 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `TrueNas__MaxQueryResults` | `200` | Maximum default/enforced query limit |
 | `TrueNas__MaxResultCharacters` | `250000` | Truncate larger tool results with guidance to narrow the query |
 | `AllowedHosts` | loopback only | Semicolon-separated MCP listener host names/IPs |
-| `ASPNETCORE_URLS` | `http://+:8080` | Listener URL(s), or `https://+:8443` with certificate settings |
+| `ASPNETCORE_URLS` | `http://+:8080` | Listener URL(s); the simple manifest sets `https://+:8443` |
 | `HEALTHCHECK_URL` | `http://127.0.0.1:8080/health/live` | Loopback URL used by the container health check |
 
-The supplied production manifests require file secrets so credentials are not embedded in the TrueNAS app/Compose definition. Mount files read-only and set `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile`; inline settings exist for local development and other orchestrators with suitable secret injection.
+The simple manifest uses the first-run wizard, which writes `truenas-settings.json` and an owner-only `truenas_api_key` into `/data`. The hardened production manifests instead use file-based `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile` settings so pre-provisioned credentials are not embedded in the Compose definition and interactive setup is skipped. Inline settings remain available for local development and orchestrators with suitable secret injection.
 
 ### Safety semantics
 

@@ -42,12 +42,19 @@ public sealed class OptionsValidationTests
     }
 
     [Fact]
-    public void TrueNas_RejectsMissingUsername()
+    public void TrueNas_AllowsIncompleteConfigurationForFirstRunSetup()
     {
         var options = ValidOptions();
         options.Username = string.Empty;
+        options.ApiKey = string.Empty;
 
-        Assert.Throws<OptionsValidationException>(() => OptionsValidation.ValidateTrueNas(options));
+        OptionsValidation.ValidateTrueNas(options);
+    }
+
+    [Fact]
+    public void Mcp_AllowsMissingTokenForFirstRunSetup()
+    {
+        OptionsValidation.ValidateMcp(new McpOptions { BearerToken = string.Empty });
     }
 
     private static TrueNasOptions ValidOptions()

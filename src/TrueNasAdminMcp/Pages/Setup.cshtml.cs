@@ -1,0 +1,92 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
+using TrueNasAdminMcp.Security;
+
+namespace TrueNasAdminMcp.Pages;
+
+public sealed class SetupModel : PageModel
+{
+    private readonly IFirstRunService _firstRun;
+    private readonly IActivityLog _activity;
+
+    public SetupModel(IFirstRunService firstRun, IActivityLog activity)
+    {
+        _firstRun = firstRun;
+        _activity = activity;
+    }
+
+    [BindProperty]
+    [Required]
+    public string SetupCode { get; set; } = string.Empty;
+
+    [BindProperty]
+    [Required]
+    public string TrueNasUri { get; set; } = "wss://localhost/api/current";
+
+    [BindProperty]
+    [Required]
+    public string Username { get; set; } = string.Empty;
+
+    [BindProperty]
+    [Required]
+    public string ApiKey { get; set; } = string.Empty;
+
+    [BindProperty]
+    public bool AllowInsecureCertificate { get; set; } = true;
+
+    [BindProperty]
+    public bool ReadOnly { get; set; }
+
+    public string? CreatedToken { get; private set; }
+
+    public string? ErrorMessage { get; private set; }
+
+    public IActionResult OnGet()
+    {
+        return _firstRun.IsSetupRequired() ? Page() : RedirectToPage("/Admin/Login");
+    }
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        try
+        {
+            var created = await _firstRun.CompleteAsync(new FirstRunSetupInput
+            {
+                SetupCode = SetupCode,
+                TrueNasUri = TrueNasUri,
+                Username = Username,
+                ApiKey = ApiKey,
+                AllowInsecureCertificate = AllowInsecureCertificate,
+                ReadOnly = ReadOnly
+            }, HttpContext.RequestAborted);
+            CreatedToken = created.Token;
+            SetupCode = string.Empty;
+            ApiKey = string.Empty;
+            await _activity.RecordAsync(new ActivityEvent
+            {
+                TimestampUtc = DateTimeOffset.UtcNow,
+                Category = "Setup",
+                ApiKeyId = created.Record.Id.ToString("N"),
+                ApiKeyName = created.Record.Name,
+                RemoteAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                McpMethod = "First-run configuration completed",
+                HttpStatus = StatusCodes.Status200OK,
+                Outcome = "Succeeded"
+            }).ConfigureAwait(false);
+            return Page();
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or OptionsValidationException)
+        {
+            ErrorMessage = exception.Message;
+            ApiKey = string.Empty;
+            return Page();
+        }
+    }
+}

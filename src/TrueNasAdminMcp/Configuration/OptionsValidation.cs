@@ -25,12 +25,17 @@ public static class OptionsValidation
                 new[] { "Mcp:DataDirectory is required." });
         }
 
+        if (string.IsNullOrEmpty(options.BearerToken))
+        {
+            return; // First-run setup creates a managed administrator key through the web UI.
+        }
+
         if (Encoding.UTF8.GetByteCount(options.BearerToken) < 32 || IsPlaceholder(options.BearerToken))
         {
             throw new OptionsValidationException(
                 McpOptions.SectionName,
                 typeof(McpOptions),
-                new[] { "Mcp:BearerToken (or Mcp:BearerTokenFile) must contain a random token of at least 32 UTF-8 bytes; deployment placeholders are rejected." });
+                new[] { "When supplied, Mcp:BearerToken (or Mcp:BearerTokenFile) must contain a random token of at least 32 UTF-8 bytes; deployment placeholders are rejected. Leave it empty to use first-run web setup." });
         }
     }
 
@@ -57,14 +62,9 @@ public static class OptionsValidation
             }
         }
 
-        if (string.IsNullOrWhiteSpace(options.Username))
+        if (IsPlaceholder(options.ApiKey) || IsPlaceholder(options.Username))
         {
-            failures.Add("TrueNas:Username is required and must match the user linked to the API key.");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.ApiKey) || IsPlaceholder(options.ApiKey) || IsPlaceholder(options.Username))
-        {
-            failures.Add("TrueNas:ApiKey (or TrueNas:ApiKeyFile) and TrueNas:Username must be real values; deployment placeholders are rejected.");
+            failures.Add("TrueNas:ApiKey and TrueNas:Username must be real values; deployment placeholders are rejected.");
         }
 
         ValidateRange(failures, options.ConnectTimeoutSeconds, 1, 300, "TrueNas:ConnectTimeoutSeconds", 1, 300);

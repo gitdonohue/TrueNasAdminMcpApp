@@ -9,7 +9,7 @@ namespace TrueNasAdminMcp.Tests;
 public sealed class WebAdminIntegrationTests : IClassFixture<McpApplicationFactory>
 {
     private static readonly Regex AntiforgeryExpression = new("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex CreatedTokenExpression = new("id=\"created-token\" value=\"([^\"]+)\"", RegexOptions.CultureInvariant);
+    internal static readonly Regex CreatedTokenExpression = new("id=\"created-token\" value=\"([^\"]+)\"", RegexOptions.CultureInvariant);
     private readonly McpApplicationFactory _factory;
 
     public WebAdminIntegrationTests(McpApplicationFactory factory)
@@ -110,7 +110,7 @@ public sealed class WebAdminIntegrationTests : IClassFixture<McpApplicationFacto
         Assert.Contains("/Admin/Login", afterRevocation.Headers.Location?.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string GetAntiforgeryToken(string html)
+    internal static string GetAntiforgeryToken(string html)
     {
         var match = AntiforgeryExpression.Match(html);
         Assert.True(match.Success, "The page did not contain an antiforgery token.");

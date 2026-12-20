@@ -1,0 +1,63 @@
+@page
+@model TrueNasAdminMcp.Pages.SetupModel
+@{
+    ViewData["Title"] = "First-run setup";
+}
+<main class="setup-container">
+    <section class="setup-intro">
+        <div class="brand"><span class="brand-mark">TN</span><span><strong>TrueNAS</strong><small>Admin MCP</small></span></div>
+        <span class="eyebrow">GUIDED FIRST-RUN SETUP</span>
+        <h1>Connect your NAS.<br />Create your access.</h1>
+        <p>No token files or API-key environment variables are needed. This wizard stores configuration in the protected application dataset.</p>
+        <ol class="setup-steps">
+            <li><span>1</span><div><strong>Find the one-time code</strong><p>Open this app's logs in the TrueNAS UI and copy the setup code printed during startup.</p></div></li>
+            <li><span>2</span><div><strong>Enter your TrueNAS API key</strong><p>Use a user-linked key with the permissions you want the MCP server to have.</p></div></li>
+            <li><span>3</span><div><strong>Save your administrator token</strong><p>The generated token appears once and signs into both this UI and MCP.</p></div></li>
+        </ol>
+    </section>
+    <section class="setup-form-section">
+        @if (Model.CreatedToken is not null)
+        {
+            <div class="setup-card secret-reveal">
+                <span class="eyebrow">SETUP COMPLETE</span>
+                <h2>Your NAS is connected</h2>
+                <p>Copy this administrator token now. For security, it is stored only as a hash and cannot be displayed again.</p>
+                <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="Administrator bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
+                <code>Authorization: Bearer @Model.CreatedToken</code>
+                <a class="button button-primary button-full" asp-page="/Admin/Login">Continue to administration</a>
+                <p class="form-footnote">MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
+            </div>
+        }
+        else
+        {
+            <form method="post" class="setup-card">
+                <span class="eyebrow">ONE-TIME CONFIGURATION</span>
+                <h2>Set up your server</h2>
+                <p class="muted">All fields are required except the optional safety settings below.</p>
+                @if (Model.ErrorMessage is not null)
+                {
+                    <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+                }
+                <label asp-for="SetupCode">One-time setup code</label>
+                <input asp-for="SetupCode" autocomplete="off" placeholder="setup-…" aria-label="One-time setup code" autofocus />
+                <small class="field-help">Printed in the app logs when setup mode starts.</small>
+
+                <label asp-for="TrueNasUri">TrueNAS WebSocket URI</label>
+                <input asp-for="TrueNasUri" placeholder="wss://192.168.1.10/api/current" aria-label="TrueNAS WebSocket URI" />
+                <small class="field-help">Use the NAS IP or DNS name, not localhost unless the NAS and container share a host.</small>
+
+                <label asp-for="Username">TrueNAS username</label>
+                <input asp-for="Username" autocomplete="username" placeholder="API-key owner" aria-label="TrueNAS username" />
+
+                <label asp-for="ApiKey">TrueNAS API key</label>
+                <input asp-for="ApiKey" type="password" autocomplete="off" placeholder="User-linked API key" aria-label="TrueNAS API key" />
+
+                <label class="checkbox-row"><input asp-for="AllowInsecureCertificate" /><span><strong>Allow a self-signed TrueNAS certificate</strong><small>Common for home NAS installations. Disable this when using a certificate from a trusted CA.</small></span></label>
+                <label class="checkbox-row"><input asp-for="ReadOnly" /><span><strong>Read-only monitoring mode</strong><small>Block all state-changing TrueNAS methods. You can change this later in configuration.</small></span></label>
+
+                <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+                <button class="button button-primary button-full" type="submit">Complete setup and create administrator key</button>
+            </form>
+        }
+    </section>
+</main>

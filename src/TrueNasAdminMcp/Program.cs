@@ -25,12 +25,16 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 1024 * 1024;
     options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(15);
 });
+FirstRunCertificate.EnsureConfigured(builder.Configuration);
 
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
     .Configure(OptionsValidation.ValidateMcp);
 builder.Services.AddOptions<TrueNasOptions>()
     .Bind(builder.Configuration.GetSection(TrueNasOptions.SectionName))
+    .Configure(options => FirstRunSettings.ApplySavedSettings(
+        options,
+        builder.Configuration.GetValue<string>("Mcp:DataDirectory") ?? "data"))
     .Configure(OptionsValidation.ValidateTrueNas);
 
 builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
@@ -98,6 +102,7 @@ builder.Services.AddRazorPages(options =>
 });
 builder.Services.AddSingleton<IApiKeyService, ApiKeyService>();
 builder.Services.AddSingleton<IActivityLog, ActivityLog>();
+builder.Services.AddSingleton<IFirstRunService, FirstRunService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -134,6 +139,12 @@ var app = builder.Build();
 _ = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
 _ = app.Services.GetRequiredService<IApiKeyService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
+var firstRun = app.Services.GetRequiredService<IFirstRunService>();
+if (firstRun.IsSetupRequired())
+{
+    app.Logger.LogWarning("First-run setup is required. Open /Setup and enter this one-time setup code: {SetupCode}", firstRun.SetupCode);
+}
+
 var trueNasOptions = app.Services.GetRequiredService<IOptions<TrueNasOptions>>().Value;
 app.Logger.LogInformation(
     "TrueNAS MCP security: ReadOnly={ReadOnly}, RequireConfirmationForWrites={Confirmation}, RedactSecrets={Redaction}.",
@@ -164,7 +175,7 @@ app.Use(async (context, next) =>
     context.Response.Headers.XFrameOptions = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-    if (context.Request.Path.StartsWithSegments("/Admin"))
+    if (context.Request.Path.StartsWithSegments("/Admin") || context.Request.Path.StartsWithSegments("/Setup"))
     {
         context.Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
         context.Response.Headers.Pragma = "no-cache";
@@ -177,6 +188,42 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
+
+app.Use(async (context, next) =>
+{
+    var setup = context.RequestServices.GetRequiredService<IFirstRunService>();
+    var path = context.Request.Path;
+    if (setup.IsSetupRequired())
+    {
+        if (path.StartsWithSegments("/health/ready"))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new { status = "setup-required" });
+            return;
+        }
+
+        if (path.StartsWithSegments("/mcp"))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new { error = "Complete first-run setup at /Setup before using MCP." });
+            return;
+        }
+
+        if (!path.StartsWithSegments("/Setup") && !path.StartsWithSegments("/css") &&
+            !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live"))
+        {
+            context.Response.Redirect("/Setup");
+            return;
+        }
+    }
+    else if (path.StartsWithSegments("/Setup"))
+    {
+        context.Response.Redirect("/Admin/Login");
+        return;
+    }
+
+    await next();
+});
 
 app.UseStaticFiles();
 app.UseRateLimiter();
