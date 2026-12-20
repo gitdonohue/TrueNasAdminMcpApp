@@ -1,50 +1,49 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
-using TrueNasAdminMcp.Configuration;
 
 namespace TrueNasAdminMcp.Security;
 
 public sealed class BearerAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "McpBearer";
-    private readonly McpOptions _options;
+    public const string KeyIdClaim = "api_key_id";
+    public const string KeyNameClaim = "api_key_name";
+    private readonly IApiKeyService _apiKeys;
 
     public BearerAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
-        IOptionsMonitor<McpOptions> mcpOptions,
+        IApiKeyService apiKeys,
         ILoggerFactory logger,
         UrlEncoder encoder)
         : base(schemeOptions, logger, encoder)
     {
-        _options = mcpOptions.CurrentValue;
+        _apiKeys = apiKeys;
     }
 
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var authorization = Request.Headers.Authorization.ToString();
         if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            return Task.FromResult(AuthenticateResult.NoResult());
+            return AuthenticateResult.NoResult();
         }
 
         var suppliedToken = authorization["Bearer ".Length..].Trim();
-        var expectedBytes = Encoding.UTF8.GetBytes(_options.BearerToken);
-        var suppliedBytes = Encoding.UTF8.GetBytes(suppliedToken);
-
-        if (suppliedBytes.Length != expectedBytes.Length ||
-            !CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedBytes))
+        var key = await _apiKeys.ValidateAsync(suppliedToken, Context.RequestAborted).ConfigureAwait(false);
+        if (key is null)
         {
-            return Task.FromResult(AuthenticateResult.Fail("Invalid bearer token."));
+            return AuthenticateResult.Fail("Invalid, expired, or revoked bearer token.");
         }
 
         var identity = new ClaimsIdentity(SchemeName);
-        identity.AddClaim(new Claim(ClaimTypes.Name, "mcp-client"));
+        identity.AddClaim(new Claim(ClaimTypes.Name, key.Name));
+        identity.AddClaim(new Claim(ClaimTypes.Role, key.Role));
+        identity.AddClaim(new Claim(KeyIdClaim, key.Id));
+        identity.AddClaim(new Claim(KeyNameClaim, key.Name));
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
-        return Task.FromResult(AuthenticateResult.Success(ticket));
+        return AuthenticateResult.Success(ticket);
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
