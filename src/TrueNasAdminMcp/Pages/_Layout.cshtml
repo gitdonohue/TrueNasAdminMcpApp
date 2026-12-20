@@ -1,0 +1,51 @@
+@{
+    var pageTitle = ViewData["Title"] as string ?? "Administration";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var section = ViewData["Section"] as string ?? string.Empty;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>@pageTitle · TrueNAS Admin MCP</title>
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    <script src="~/js/admin.js" asp-append-version="true" defer></script>
+</head>
+<body class="@(signedIn ? "with-sidebar" : "login-page")">
+@if (signedIn)
+{
+    <aside class="sidebar">
+        <a class="brand" asp-page="/Admin/Keys">
+            <span class="brand-mark" aria-hidden="true">TN</span>
+            <span><strong>TrueNAS</strong><small>Admin MCP</small></span>
+        </a>
+        <div class="secure-label"><span class="status-dot"></span> Secure administration</div>
+        <nav aria-label="Administration">
+            <a class="nav-link @(section == "Keys" ? "active" : "")" asp-page="/Admin/Keys">
+                <span aria-hidden="true">◇</span><span>Access keys<small>Create & revoke MCP credentials</small></span>
+            </a>
+            <a class="nav-link @(section == "Activity" ? "active" : "")" asp-page="/Admin/Activity">
+                <span aria-hidden="true">⌁</span><span>Activity<small>Audit requests & key usage</small></span>
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <span class="caption">SIGNED IN AS</span>
+            <strong>@User.Identity?.Name</strong>
+            <form method="post" asp-page="/Admin/Logout">
+                <button class="button button-ghost button-full" type="submit">Sign out</button>
+            </form>
+        </div>
+    </aside>
+    <main class="main-content">
+        <header class="mobile-header"><a class="brand" asp-page="/Admin/Keys">TrueNAS Admin MCP</a><nav><a asp-page="/Admin/Keys">Keys</a><a asp-page="/Admin/Activity">Activity</a></nav></header>
+        @RenderBody()
+    </main>
+}
+else
+{
+    @RenderBody()
+}
+</body>
+</html>
