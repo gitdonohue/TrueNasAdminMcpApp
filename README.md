@@ -62,20 +62,22 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 ### 3. Complete setup in the browser
 
-1. Open `https://TRUENAS_HOSTNAME.local:8443` (TrueNAS's mDNS name) or `https://NAS_IP:8443`. First-run mode redirects you to `/Setup`. Accept the browser warning for the self-signed setup certificate; traffic is encrypted, but the certificate is not from a public authority. When using an IP address, the browser may also note a certificate name mismatch—accepting the warning still opens the setup page.
-2. Open the app logs in the TrueNAS UI and open the clickable setup URL, which includes the one-time code as a `code` query parameter:
+1. Open the app logs in the TrueNAS UI. While setup is pending, the container prints clickable HTTP and HTTPS setup URLs, both containing the one-time code as a `code` query parameter:
 
    ```text
-   First-run setup is required. Open this URL in a browser: https://truenas.local:8443/Setup?code=setup-…
+   First-run setup is required. Open this HTTP setup URL (available only until setup completes): http://truenas.local:8081/Setup?code=setup-…
+   Or open this HTTPS setup URL: https://truenas.local:8443/Setup?code=setup-…
    ```
 
-   The quick-start manifest sets `Mcp__PublicBaseUrl` to `https://truenas.local:8443` so this URL is directly usable on the default TrueNAS mDNS name. If your NAS uses another hostname or IP, change `Mcp__PublicBaseUrl` to match, or open `https://YOUR_NAS_HOST:8443/Setup?code=<code from the log>` manually. Opening that URL prefills the one-time setup code in the wizard.
+   The quick-start manifest sets `Mcp__PublicBaseUrl` to `https://truenas.local:8443` so these URLs are directly usable on the default TrueNAS mDNS name. If your NAS uses another hostname or IP, change `Mcp__PublicBaseUrl` to match, or use `YOUR_NAS_HOST` with port `8081` for HTTP or `8443` for HTTPS in place of `truenas.local`.
+
+2. Open either setup URL. Opening `http://NAS_HOST:8081/Setup?code=…` runs the wizard over plain HTTP; this is allowed **only while first-run setup is incomplete** and the page displays an unencrypted-connection warning. Prefer the HTTPS URL outside a trusted LAN. When using HTTPS, accept the browser warning for the self-signed certificate; when using an IP address, the browser may also note a certificate name mismatch. Both setup URLs prefill the one-time setup code.
 
 3. In the wizard, enter the API-key owner's username and the API key. The setup code and TrueNAS URI (`wss://NAS_HOST/api/current`) are prefilled; adjust them if needed. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
 4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated administrator token **once**.
-5. Copy the administrator token immediately, then continue to the administration UI. The **Access keys** page shows copyable HTTPS and HTTP MCP URLs, lets you enable optional non-HTTPS or anonymous MCP access, and lets you create separate MCP client keys (including 1-day keys).
+5. Copy the administrator token immediately, then use **Continue to secure administration**. If you completed setup over HTTP, that link switches to the HTTPS admin URL automatically. The **Access keys** page shows copyable HTTPS and HTTP MCP URLs, lets you enable optional non-HTTPS or anonymous MCP access, lets you lock down MCP, and lets you create separate MCP client keys (including 1-day keys).
 
-MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled in the admin UI—`http://NAS_HOST:8081/mcp`. Plain HTTP requests to any other path are rejected, so the admin UI and setup wizard remain HTTPS-only.
+MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted, HTTP `/Setup` and `/Admin` pages return 404, and `/Setup` over HTTPS redirects to the administrator sign-in page. The MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled—`http://NAS_HOST:8081/mcp`. The HTTP listener serves only `/mcp` after setup, and only when non-HTTPS MCP access is enabled.
 
 > The zero-edit quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so it works without knowing the NAS address in advance. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
 
@@ -216,7 +218,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies and non-MCP HTTP pages over direct HTTP |
 | `Mcp__HttpPort` | `8081` | External HTTP port shown in the admin UI URLs |
 | `Mcp__HttpsPort` | `8443` | HTTPS port used for the displayed URL when administered over HTTP (dev only) |
-| `Mcp__PublicBaseUrl` | empty | Optional base URL (for example `https://truenas.local:8443`) used to print the full first-run setup URL in logs; when empty, a concrete `AllowedHosts` entry or `https://localhost:8443` is used |
+| `Mcp__PublicBaseUrl` | empty | Optional HTTPS base URL (for example `https://truenas.local:8443`) used to print the full HTTP and HTTPS first-run setup URLs in logs; the HTTP URL uses `Mcp__HttpPort` on the same host |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | User linked to the TrueNAS API key; can be supplied by first-run setup |
 | `TrueNas__ApiKey` | none | TrueNAS API key; can be supplied by first-run setup |

@@ -198,6 +198,7 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 .setup-steps strong { font-size: 0.77rem; }
 .setup-steps p { margin: 4px 0 0; font-size: 0.68rem; }
 .setup-form-section { display: grid; place-items: center; padding: 35px; }
+.setup-form-section > .alert { width: min(100%, 540px); margin-bottom: 16px; }
 .setup-card { width: min(100%, 540px); padding: 32px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .setup-card h2 { font-size: 1.45rem; }
 .setup-card label:not(.checkbox-row) { display: block; margin: 17px 0 7px; color: #c7d3e1; font-size: 0.72rem; font-weight: 650; }

@@ -159,8 +159,9 @@ if (mcpAccess.Lockdown)
 var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
-    var setupUrl = SetupUrlBuilder.Build(app.Configuration, firstRun.SetupCode ?? string.Empty);
-    app.Logger.LogWarning("First-run setup is required. Open this URL in a browser: {SetupUrl}", setupUrl);
+    var setupCode = firstRun.SetupCode ?? string.Empty;
+    app.Logger.LogWarning("First-run setup is required. Open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}", SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
+    app.Logger.LogWarning("Or open this HTTPS setup URL: {SetupUrl}", SetupUrlBuilder.Build(app.Configuration, setupCode));
 }
 
 var trueNasOptions = app.Services.GetRequiredService<IOptions<TrueNasOptions>>().Value;
@@ -232,7 +233,8 @@ app.Use(async (context, next) =>
         if (!path.StartsWithSegments("/Setup") && !path.StartsWithSegments("/css") &&
             !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live"))
         {
-            context.Response.Redirect("/Setup");
+            var setupCode = Uri.EscapeDataString(setup.SetupCode ?? string.Empty);
+            context.Response.Redirect($"/Setup?code={setupCode}");
             return;
         }
     }

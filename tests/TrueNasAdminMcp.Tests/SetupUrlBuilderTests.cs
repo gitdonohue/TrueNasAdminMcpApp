@@ -22,6 +22,21 @@ public sealed class SetupUrlBuilderTests
     }
 
     [Fact]
+    public void BuildHttp_UsesHttpPortAndCodeOnSameHost()
+    {
+        var configuration = Build(new Dictionary<string, string?>
+        {
+            ["Mcp:PublicBaseUrl"] = "https://truenas.local:8443",
+            ["Mcp:HttpPort"] = "8081",
+            ["Mcp:HttpsPort"] = "8443",
+            ["AllowedHosts"] = "*"
+        });
+
+        Assert.Equal("http://truenas.local:8081/Setup?code=setup-abc_123", SetupUrlBuilder.BuildHttp(configuration, "setup-abc_123"));
+        Assert.Equal("https://truenas.local:8443/Setup?code=setup-abc_123", SetupUrlBuilder.Build(configuration, "setup-abc_123"));
+    }
+
+    [Fact]
     public void Build_UsesConcreteAllowedHostThenLocalhostFallback()
     {
         var withAllowedHost = Build(new Dictionary<string, string?>
@@ -37,6 +52,13 @@ public sealed class SetupUrlBuilderTests
             ["Mcp:HttpsPort"] = "8443"
         });
         Assert.Equal("https://localhost:8443/Setup?code=setup-test", SetupUrlBuilder.Build(wildcardHost, "setup-test"));
+
+        var httpFallback = Build(new Dictionary<string, string?>
+        {
+            ["AllowedHosts"] = "nas.local;localhost",
+            ["Mcp:HttpPort"] = "8081"
+        });
+        Assert.Equal("http://nas.local:8081/Setup?code=setup-test", SetupUrlBuilder.BuildHttp(httpFallback, "setup-test"));
     }
 
     private static IConfiguration Build(Dictionary<string, string?> values)
