@@ -1,0 +1,29 @@
+# HTTP is bound to NAS loopback ONLY for a TLS reverse proxy running on the same NAS.
+# Do not change this to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
+services:
+  truenas-admin-mcp:
+    image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      AllowedHosts: "CHANGE_ME_PUBLIC_PROXY_DNS_NAME;localhost;127.0.0.1"
+      Mcp__BearerTokenFile: "/run/secrets/mcp_token"
+      TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
+      TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
+      TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
+      TrueNas__AllowInsecureTransport: "false"
+      TrueNas__AllowInsecureCertificate: "false"
+      TrueNas__ReadOnly: "false"
+      TrueNas__RequireConfirmationForWrites: "true"
+      TrueNas__RedactSecrets: "true"
+    volumes:
+      - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/secrets:/run/secrets:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

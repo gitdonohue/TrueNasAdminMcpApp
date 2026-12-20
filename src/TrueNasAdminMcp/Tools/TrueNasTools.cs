@@ -94,7 +94,7 @@ public sealed class TrueNasTools
     }
 
     [McpServerTool(Name = "truenas_call")]
-    [Description("Calls any public TrueNAS JSON-RPC API method for full administration. parametersJson must be an array of positional arguments. Read methods need no confirmation. Set confirmed=true for a write ONLY after the user explicitly approves that exact operation and parameters. Job methods may return a job ID; use truenas_list_jobs to inspect progress. Authentication login/logout methods are blocked.")]
+    [Description("Calls a public TrueNAS JSON-RPC API method for administration. parametersJson must be an array of positional arguments. Read methods need no confirmation. Set confirmed=true for a write ONLY after the user explicitly approves that exact operation and parameters. Job methods may return a job ID; use truenas_list_jobs to inspect progress. Use truenas_query for *.query methods. Authentication session, one-time secret generation, and HTTP file-transfer methods are blocked.")]
     public Task<string> Call(
         [Description("The exact public method discovered with truenas_list_methods, for example 'pool.dataset.create'.")] string method,
         [Description("JSON array of positional arguments matching the TrueNAS API schema, for example [{\"name\":\"tank/data\",\"type\":\"FILESYSTEM\"}]. Use [] for no arguments.")] string parametersJson = "[]",
@@ -102,10 +102,26 @@ public sealed class TrueNasTools
         CancellationToken cancellationToken = default)
     {
         TrueNasMethod.Validate(method);
+        if (method.EndsWith(".query", StringComparison.Ordinal))
+        {
+            throw new McpException("Use truenas_query for '.query' methods so filters and result limits are enforced.");
+        }
+
         if (method.StartsWith("auth.login", StringComparison.Ordinal) ||
             method is "auth.logout" or "auth.terminate_session" or "auth.terminate_other_sessions")
         {
             throw new McpException("Authentication session methods are blocked because they would interfere with the server's TrueNAS connection.");
+        }
+
+        if (method is "auth.generate_token" or "auth.generate_onetime_password")
+        {
+            throw new McpException("One-time secret-generating methods are blocked because their bare secret results cannot be redacted safely. Use the TrueNAS UI for this operation.");
+        }
+
+        if (method is "core.download" or "core.job_download_logs" or "config.upload" or "filesystem.put" or
+            "support.attach_ticket" or "update.file" or "update.manual" or "audit.download_report" or "vm.log_file_download")
+        {
+            throw new McpException($"Method '{method}' requires the TrueNAS HTTP upload/download flow and is not supported by this JSON-RPC-only MCP server. No job was started.");
         }
 
         var parameters = ParseArray(parametersJson, "parametersJson").EnumerateArray()

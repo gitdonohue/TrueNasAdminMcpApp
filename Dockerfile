@@ -3,8 +3,8 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props ./
-COPY src/TrueNasAdminMcp/TrueNasAdminMcp.csproj src/TrueNasAdminMcp/
-RUN dotnet restore src/TrueNasAdminMcp/TrueNasAdminMcp.csproj
+COPY src/TrueNasAdminMcp/TrueNasAdminMcp.csproj src/TrueNasAdminMcp/packages.lock.json src/TrueNasAdminMcp/
+RUN dotnet restore src/TrueNasAdminMcp/TrueNasAdminMcp.csproj --locked-mode
 
 COPY src/TrueNasAdminMcp/ src/TrueNasAdminMcp/
 RUN dotnet publish src/TrueNasAdminMcp/TrueNasAdminMcp.csproj \

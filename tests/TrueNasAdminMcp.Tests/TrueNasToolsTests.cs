@@ -31,6 +31,22 @@ public sealed class TrueNasToolsTests
         Assert.Empty(client.Calls);
     }
 
+    [Theory]
+    [InlineData("pool.query")]
+    [InlineData("auth.generate_token")]
+    [InlineData("auth.generate_onetime_password")]
+    [InlineData("core.download")]
+    [InlineData("config.upload")]
+    [InlineData("filesystem.put")]
+    [InlineData("update.file")]
+    public async Task Call_RejectsUnsafeOrUnsupportedMethods(string method)
+    {
+        var (tools, client) = CreateTools();
+
+        await Assert.ThrowsAsync<McpException>(() => tools.Call(method, "[]", true, TestContext.Current.CancellationToken));
+        Assert.Empty(client.Calls);
+    }
+
     [Fact]
     public async Task Call_WriteRequiresConfirmation()
     {

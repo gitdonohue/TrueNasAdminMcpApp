@@ -18,7 +18,7 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Write confirmation and optional server-enforced read-only mode.
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
-- Native HTTP or Kestrel HTTPS, health probes, non-root container, and hardened Compose settings.
+- Native HTTPS or loopback-only HTTP for a local TLS proxy, health probes, non-root container, and hardened Compose settings.
 - Unit tests and an authenticated MCP protocol integration test.
 
 ## MCP tools
@@ -28,7 +28,7 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 | `truenas_system_overview` | System information, readiness, alerts, and update status |
 | `truenas_list_methods` | Discover and search public TrueNAS API methods |
 | `truenas_query` | Run bounded, read-only `*.query` methods with filters/options |
-| `truenas_call` | Call any public administration method with positional JSON arguments |
+| `truenas_call` | Call supported public non-query administration methods with positional JSON arguments |
 | `truenas_list_jobs` | Inspect all or currently running background jobs |
 | `truenas_create_snapshot` | Create a dataset or recursive ZFS snapshot |
 | `truenas_delete_snapshot` | Delete a specific snapshot, with optional recursive/deferred behavior |
@@ -43,9 +43,9 @@ The app targets TrueNAS SCALE **25.04 and later** and the versioned `wss://HOST/
 
 Use API versions/method schemas appropriate to the NAS release. `truenas_list_methods` reads the method catalog from the target machine rather than relying on a hard-coded API version.
 
-## Deploy on TrueNAS SCALE (HTTP)
+## Deploy on TrueNAS SCALE (recommended HTTPS)
 
-### 1. Create credentials
+### 1. Create credentials and secret files
 
 1. In TrueNAS, create or select a dedicated user with only the roles this integration needs. Full arbitrary administration requires corresponding write privileges; monitoring can use a read-only administrator role.
 2. Create a user-linked API key from **Credentials / API Keys** (the exact menu varies by SCALE release), and copy it immediately.
@@ -56,23 +56,19 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
    ```
 
    Do not reuse the TrueNAS API key as the MCP token.
+4. On a persistent dataset, create `secrets/mcp_token` and `secrets/truenas_api_key` containing the respective values. See [`deploy/README.md`](deploy/README.md) for the expected layout. Restrict both files to container UID `1000` with no group/other access (mode `0400` where host ACLs permit).
+5. Create a **passwordless** PKCS#12/PFX server certificate whose SAN matches the MCP DNS name. Store it as `tls/server.pfx` beside `secrets/` and restrict it to UID `1000` as well; it contains a private key. A passwordless PFX avoids storing a PFX password in Compose.
 
 ### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. Copy [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) into the custom configuration.
-3. Replace every `CHANGE_ME` value. The application deliberately refuses known placeholders.
+2. Copy [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) into the custom configuration. The identical `deploy/truenas-app-https.yaml` name is also retained for convenience.
+3. Replace every `CHANGE_ME` value, including the pool, certificate/secret paths, NAS address, and public hosts. The application deliberately refuses known credential placeholders.
 4. Set `TrueNas__Uri` to the NAS's **actual IP or DNS name**, not `localhost` (that would be the container itself).
 5. Set `AllowedHosts` to a semicolon-separated list of the exact names/IPs clients will use in the MCP URL, without schemes or ports. Include both DNS and IP if both will be used.
-6. Save and start the app.
+6. Save and start the app. Kestrel serves HTTPS directly; no reverse proxy is required.
 
-The MCP URL is then:
-
-```text
-http://NAS_IP:8080/mcp
-```
-
-HTTP is appropriate only on a trusted isolated network or behind a separate secure tunnel. For direct encrypted access, use the HTTPS manifest below.
+The MCP URL is then `https://DNS_NAME:8443/mcp`.
 
 ### 3. Connect an MCP client
 
@@ -82,7 +78,7 @@ Configuration varies by client. The common remote-server shape is:
 {
   "mcpServers": {
     "truenas": {
-      "url": "http://NAS_IP:8080/mcp",
+      "url": "https://DNS_NAME:8443/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_LONG_RANDOM_MCP_TOKEN"
       }
@@ -91,18 +87,11 @@ Configuration varies by client. The common remote-server shape is:
 }
 ```
 
-Use the HTTPS URL in place of HTTP when configured. This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client.
+This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client.
 
-## Deploy with native HTTPS
+### HTTP only behind a local TLS reverse proxy
 
-Use [`deploy/truenas-app-https.yaml`](deploy/truenas-app-https.yaml) instead.
-
-1. Create a PKCS#12/PFX server certificate whose SAN matches the DNS name clients use.
-2. Store it on a persistent dataset as `server.pfx` and make it readable by container UID `1000`, but not other users.
-3. Change the manifest's certificate host path, PFX password, hosts, and secrets.
-4. Start the app and connect to `https://DNS_NAME:8443/mcp`.
-
-Kestrel serves HTTPS directly; no reverse proxy is required. For reverse-proxy TLS termination, use the HTTP manifest on a private network and configure the proxy to preserve the `Authorization` and `Host` headers and support long-lived streaming responses without buffering.
+If a reverse proxy on the same NAS terminates TLS, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml). Its container port is bound **only to `127.0.0.1`** and is not reachable from the LAN. Configure the proxy to preserve the `Authorization` and `Host` headers and support long-lived streaming responses without buffering. Do not republish port 8080 on another interface: the bearer token and administrative traffic would otherwise cross the network unencrypted.
 
 A local health probe accepts the container's own HTTPS certificate because it only connects to loopback. This does not relax TrueNAS or remote client certificate validation.
 
@@ -149,6 +138,8 @@ For an API not covered by a purpose-built tool, discover its schema and use `tru
 }
 ```
 
+Use `truenas_query` rather than `truenas_call` for every `*.query` method so result limits cannot be bypassed. One-time secret generators and methods requiring the separate TrueNAS HTTP upload/download transport are rejected with an explanatory error; use the TrueNAS UI for those operations.
+
 Many service/app/update operations are TrueNAS jobs. A returned job ID means the work was submitted, not completed. Use `truenas_list_jobs` and then query the affected resource to verify the result.
 
 ## Configuration
@@ -178,13 +169,13 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `ASPNETCORE_URLS` | `http://+:8080` | Listener URL(s), or `https://+:8443` with certificate settings |
 | `HEALTHCHECK_URL` | `http://127.0.0.1:8080/health/live` | Loopback URL used by the container health check |
 
-File secrets are recommended when the TrueNAS UI or another orchestrator exposes environment variables to additional operators. Mount files read-only and set `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile` rather than both inline values.
+The supplied production manifests require file secrets so credentials are not embedded in the TrueNAS app/Compose definition. Mount files read-only and set `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile`; inline settings exist for local development and other orchestrators with suitable secret injection.
 
 ### Safety semantics
 
 - Read-only classification is conservative: known read methods are allowed and other methods are treated as writes.
-- `truenas_query` only accepts names ending in `.query` and enforces a result limit.
-- Authentication login/logout/session-termination calls are blocked so a model cannot break the app's own upstream session.
+- `truenas_query` only accepts names ending in `.query` and enforces a result limit; `truenas_call` rejects those methods to prevent bypassing the bound.
+- Authentication login/logout/session-termination calls are blocked so a model cannot break the app's own upstream session. Bare-secret generators and unsupported HTTP file-transfer methods are also blocked.
 - `confirmed=true` is an LLM-facing guardrail, **not cryptographic proof of human approval**. Use read-only mode, API-key roles, network controls, backups, and external change approval for stronger enforcement.
 - Redaction covers common secret field names but cannot guarantee that every TrueNAS response is free of sensitive information. Avoid returning unneeded fields with query `select` options.
 - Logs include method names and errors, never intentionally include API parameters, tokens, or results.

@@ -62,7 +62,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
     private async Task<Connection> GetConnectionAsync(CancellationToken cancellationToken)
     {
         var existing = _connection;
-        if (existing?.Socket.State == WebSocketState.Open)
+        if (existing?.IsUsable == true)
         {
             return existing;
         }
@@ -70,7 +70,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_connection?.Socket.State == WebSocketState.Open)
+            if (_connection?.IsUsable == true)
             {
                 return _connection;
             }
@@ -78,10 +78,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             if (_connection is not null)
             {
                 await _connection.DisposeAsync().ConfigureAwait(false);
+                _connection = null;
             }
 
             var socket = new ClientWebSocket();
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+            socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
             ConfigureTls(socket.Options);
 
             var connection = new Connection(socket, _options.MaxMessageBytes);
@@ -91,8 +93,8 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                 timeout.CancelAfter(TimeSpan.FromSeconds(_options.ConnectTimeoutSeconds));
                 await socket.ConnectAsync(new Uri(_options.Uri), timeout.Token).ConfigureAwait(false);
                 connection.StartReceiving();
-                _connection = connection;
                 await AuthenticateAsync(connection, timeout.Token).ConfigureAwait(false);
+                _connection = connection;
                 _logger.LogInformation("Connected and authenticated to the TrueNAS JSON-RPC API at {Host}.", new Uri(_options.Uri).Host);
                 return connection;
             }
@@ -254,6 +256,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         private readonly int _maximumMessageBytes;
         private readonly CancellationTokenSource _stop = new();
         private Task? _receiveTask;
+        private volatile bool _usable = true;
 
         public Connection(ClientWebSocket socket, int maximumMessageBytes)
         {
@@ -262,6 +265,8 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         }
 
         public ClientWebSocket Socket { get; }
+
+        public bool IsUsable => _usable && Socket.State == WebSocketState.Open;
 
         public SemaphoreSlim SendLock { get; } = new(1, 1);
 
@@ -274,6 +279,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
 
         public async ValueTask DisposeAsync()
         {
+            _usable = false;
             await _stop.CancelAsync().ConfigureAwait(false);
             try
             {
@@ -348,6 +354,16 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             }
             finally
             {
+                _usable = false;
+                try
+                {
+                    Socket.Abort();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Disposal already invalidated the connection.
+                }
+
                 foreach (var pending in Pending.Values)
                 {
                     pending.Completion.TrySetException(new IOException("The TrueNAS WebSocket connection was interrupted.", terminalError));
