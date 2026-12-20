@@ -31,6 +31,8 @@ public interface IMcpAccessPolicy
 
     Task<McpAccessSnapshot> SetAutoLockdownAsync(int? minutes, CancellationToken cancellationToken = default);
 
+    Task<McpAccessSnapshot> ExtendAutoLockdownAsync(int minutes, CancellationToken cancellationToken = default);
+
     Task<bool> EnforceAutoLockdownAsync(CancellationToken cancellationToken = default);
 }
 
@@ -135,6 +137,53 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
             _autoLockdownMinutes = minutes;
             _autoLockdownAtUtc = ComputeAutoLockdownDeadlineLocked();
         }, cancellationToken);
+    }
+
+    public async Task<McpAccessSnapshot> ExtendAutoLockdownAsync(int minutes, CancellationToken cancellationToken = default)
+    {
+        if (minutes is < MinAutoLockdownMinutes or > MaxAutoLockdownMinutes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minutes),
+                minutes,
+                $"Time to add to the auto-lockdown timer must be between {MinAutoLockdownMinutes} and {MaxAutoLockdownMinutes} minutes.");
+        }
+
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (_sync)
+            {
+                if (IsAutoLockdownDueLocked())
+                {
+                    _lockdown = true;
+                    _autoLockdownAtUtc = null;
+                    SaveLocked();
+                    _logger.LogWarning(AutoLockdownTriggeredMessage);
+                    throw new InvalidOperationException("MCP lockdown is now active because the auto-lockdown timer expired. Lift lockdown before adding time.");
+                }
+
+                if (_lockdown || _autoLockdownAtUtc is null)
+                {
+                    throw new InvalidOperationException("The auto-lockdown timer is paused or disabled. Lift lockdown or choose a timer duration before adding time.");
+                }
+
+                var extendedDeadline = _autoLockdownAtUtc.Value.AddMinutes(minutes);
+                var maximumDeadline = _timeProvider.GetUtcNow().AddMinutes(MaxAutoLockdownMinutes);
+                if (extendedDeadline > maximumDeadline)
+                {
+                    throw new InvalidOperationException($"The auto-lockdown timer cannot be extended beyond {FormatDuration(MaxAutoLockdownMinutes)} from now.");
+                }
+
+                _autoLockdownAtUtc = extendedDeadline;
+                SaveLocked();
+                return CreateSnapshotLocked();
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     public async Task<bool> EnforceAutoLockdownAsync(CancellationToken cancellationToken = default)

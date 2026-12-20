@@ -13,12 +13,18 @@ public sealed class LoginModel : PageModel
 {
     private readonly IApiKeyService _apiKeys;
     private readonly IAdminCredentialService _adminCredentials;
+    private readonly ITrueNasAdminAuthenticator _trueNasAuthenticator;
     private readonly IActivityLog _activity;
 
-    public LoginModel(IApiKeyService apiKeys, IAdminCredentialService adminCredentials, IActivityLog activity)
+    public LoginModel(
+        IApiKeyService apiKeys,
+        IAdminCredentialService adminCredentials,
+        ITrueNasAdminAuthenticator trueNasAuthenticator,
+        IActivityLog activity)
     {
         _apiKeys = apiKeys;
         _adminCredentials = adminCredentials;
+        _trueNasAuthenticator = trueNasAuthenticator;
         _activity = activity;
     }
 
@@ -29,24 +35,31 @@ public sealed class LoginModel : PageModel
     public string Password { get; set; } = string.Empty;
 
     [BindProperty]
+    public string ApiKeyUsername { get; set; } = string.Empty;
+
+    [BindProperty]
+    public string ApiKey { get; set; } = string.Empty;
+
+    [BindProperty]
     public string Token { get; set; } = string.Empty;
 
     public string? ErrorMessage { get; private set; }
 
     public bool Denied { get; private set; }
 
-    public bool PasswordSignInAvailable { get; private set; }
-
     public IActionResult OnGet()
     {
         Denied = Request.Query["denied"] == "1";
-        PasswordSignInAvailable = _adminCredentials.IsPasswordSignInEnabled;
         return User.Identity?.IsAuthenticated == true ? RedirectToPage("/Admin/Keys") : Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
-        PasswordSignInAvailable = _adminCredentials.IsPasswordSignInEnabled;
+        if (!string.IsNullOrWhiteSpace(ApiKey))
+        {
+            return await SignInWithTrueNasApiKeyAsync(returnUrl).ConfigureAwait(false);
+        }
+
         if (!string.IsNullOrEmpty(Username) || !string.IsNullOrEmpty(Password))
         {
             return await SignInWithPasswordAsync(returnUrl).ConfigureAwait(false);
@@ -57,16 +70,15 @@ public sealed class LoginModel : PageModel
             return await SignInWithTokenAsync(returnUrl).ConfigureAwait(false);
         }
 
-        ErrorMessage = PasswordSignInAvailable
-            ? "Enter your username and password, or sign in with an administrator bearer key."
-            : "Password sign-in is not configured yet. Sign in with an administrator bearer key, then set a local administrator username and password on the Access keys page.";
+        ErrorMessage = "Enter your TrueNAS username and password, a TrueNAS API key, or an app administrator recovery key.";
         return Page();
     }
 
     private async Task<IActionResult> SignInWithPasswordAsync(string? returnUrl)
     {
-        var submittedUsername = Username.Trim();
-        if (submittedUsername.Length == 0 || string.IsNullOrEmpty(Password))
+        var submittedUsername = (Username ?? string.Empty).Trim();
+        var submittedPassword = Password ?? string.Empty;
+        if (submittedUsername.Length == 0 || submittedPassword.Length == 0)
         {
             Password = string.Empty;
             Username = submittedUsername;
@@ -74,23 +86,84 @@ public sealed class LoginModel : PageModel
             return Page();
         }
 
-        var credential = await _adminCredentials.ValidateAsync(submittedUsername, Password, HttpContext.RequestAborted).ConfigureAwait(false);
-        if (credential is null)
+        if (_adminCredentials.IsPasswordSignInEnabled)
         {
-            Password = string.Empty;
-            Username = submittedUsername;
-            ErrorMessage = "The username or password is incorrect.";
-            await RecordLoginAsync("Failed", AdminCredentialService.LocalAdminKeyId, Truncate(submittedUsername, 80)).ConfigureAwait(false);
+            var localCredential = await _adminCredentials
+                .ValidateAsync(submittedUsername, submittedPassword, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+            if (localCredential is not null)
+            {
+                Password = string.Empty;
+                var localIdentity = new ClaimsIdentity(WebCookieAuthentication.SchemeName);
+                localIdentity.AddClaim(new Claim(ClaimTypes.Name, localCredential.Username));
+                localIdentity.AddClaim(new Claim(ClaimTypes.Role, ApiKeyRoles.Administrator));
+                localIdentity.AddClaim(new Claim(BearerAuthenticationHandler.KeyIdClaim, localCredential.Id));
+                localIdentity.AddClaim(new Claim(BearerAuthenticationHandler.KeyNameClaim, localCredential.Username));
+                localIdentity.AddClaim(new Claim(WebCookieAuthentication.LocalAdminSessionClaim, localCredential.SessionStamp));
+                return await CompleteSignInAsync(localIdentity, localCredential.Id, localCredential.Username, returnUrl).ConfigureAwait(false);
+            }
+        }
+
+        var result = await _trueNasAuthenticator
+            .AuthenticateWithPasswordAsync(submittedUsername, submittedPassword, HttpContext.RequestAborted)
+            .ConfigureAwait(false);
+        Password = string.Empty;
+        Username = submittedUsername;
+        if (result.Succeeded && !string.IsNullOrWhiteSpace(result.Username))
+        {
+            var identity = CreateTrueNasIdentity(result.Username, "password");
+            return await CompleteSignInAsync(identity, TrueNasAdminAuthenticator.SessionKeyId, result.Username, returnUrl).ConfigureAwait(false);
+        }
+
+        ErrorMessage = result.Outcome switch
+        {
+            TrueNasAdminAuthOutcome.NotAdministrator => "This TrueNAS account does not have full administrator privileges for this app.",
+            TrueNasAdminAuthOutcome.OtpRequired => "This TrueNAS account requires a one-time password (two-factor authentication). Sign in with a TrueNAS API key or an app recovery key instead.",
+            TrueNasAdminAuthOutcome.CredentialExpired => "This TrueNAS account password is expired and must be changed before signing in.",
+            TrueNasAdminAuthOutcome.Redirected => "TrueNAS redirected authentication to another server. Sign in there or use an app recovery key.",
+            TrueNasAdminAuthOutcome.Unavailable => "Unable to verify your TrueNAS credentials because TrueNAS could not be reached. Sign in with an app administrator recovery key or check the TrueNAS connection settings.",
+            _ => "The username or password is incorrect."
+        };
+        await RecordLoginAsync("Failed", TrueNasAdminAuthenticator.SessionKeyId, Truncate(submittedUsername, 80)).ConfigureAwait(false);
+        return Page();
+    }
+
+    private async Task<IActionResult> SignInWithTrueNasApiKeyAsync(string? returnUrl)
+    {
+        var submittedKey = (ApiKey ?? string.Empty).Trim();
+        var owner = (ApiKeyUsername ?? string.Empty).Trim();
+        if (submittedKey.Length == 0)
+        {
+            ApiKey = string.Empty;
+            ErrorMessage = "Enter a TrueNAS user API key.";
             return Page();
         }
 
-        var identity = new ClaimsIdentity(WebCookieAuthentication.SchemeName);
-        identity.AddClaim(new Claim(ClaimTypes.Name, credential.Username));
-        identity.AddClaim(new Claim(ClaimTypes.Role, ApiKeyRoles.Administrator));
-        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyIdClaim, credential.Id));
-        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyNameClaim, credential.Username));
-        identity.AddClaim(new Claim(WebCookieAuthentication.LocalAdminSessionClaim, credential.SessionStamp));
-        return await CompleteSignInAsync(identity, credential.Id, credential.Username, returnUrl).ConfigureAwait(false);
+        var result = await _trueNasAuthenticator
+            .AuthenticateWithApiKeyAsync(submittedKey, owner.Length > 0 ? owner : null, HttpContext.RequestAborted)
+            .ConfigureAwait(false);
+        ApiKey = string.Empty;
+        if (result.Succeeded && !string.IsNullOrWhiteSpace(result.Username))
+        {
+            var identity = CreateTrueNasIdentity(result.Username, "api_key");
+            return await CompleteSignInAsync(identity, TrueNasAdminAuthenticator.SessionKeyId, result.Username, returnUrl).ConfigureAwait(false);
+        }
+
+        ErrorMessage = result.Outcome switch
+        {
+            TrueNasAdminAuthOutcome.InvalidCredentials => owner.Length > 0
+                ? "The TrueNAS username or API key is incorrect, or the key is expired or revoked."
+                : "The TrueNAS API key is invalid, expired, or revoked.",
+            TrueNasAdminAuthOutcome.UsernameRequired => "Enter the TrueNAS username that owns this API key, or use an app recovery key.",
+            TrueNasAdminAuthOutcome.NotAdministrator => "The TrueNAS user linked to this API key does not have full administrator privileges for this app.",
+            TrueNasAdminAuthOutcome.CredentialExpired => "The TrueNAS API key is expired or revoked.",
+            TrueNasAdminAuthOutcome.OtpRequired => "This TrueNAS account requires two-factor authentication. Sign in with an app recovery key instead.",
+            TrueNasAdminAuthOutcome.Redirected => "TrueNAS redirected authentication to another server. Sign in there or use an app recovery key.",
+            TrueNasAdminAuthOutcome.Unavailable => "Unable to verify the TrueNAS API key because TrueNAS could not be reached. Use an app administrator recovery key or check the TrueNAS connection settings.",
+            _ => "The TrueNAS API key could not be verified."
+        };
+        await RecordLoginAsync("Failed", TrueNasAdminAuthenticator.SessionKeyId, Truncate(owner.Length > 0 ? owner : "TrueNAS API key", 80)).ConfigureAwait(false);
+        return Page();
     }
 
     private async Task<IActionResult> SignInWithTokenAsync(string? returnUrl)
@@ -116,6 +189,17 @@ public sealed class LoginModel : PageModel
             Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Token)))));
         Token = string.Empty;
         return await CompleteSignInAsync(identity, key.Id, key.Name, returnUrl).ConfigureAwait(false);
+    }
+
+    private static ClaimsIdentity CreateTrueNasIdentity(string username, string mechanism)
+    {
+        var identity = new ClaimsIdentity(WebCookieAuthentication.SchemeName);
+        identity.AddClaim(new Claim(ClaimTypes.Name, username));
+        identity.AddClaim(new Claim(ClaimTypes.Role, ApiKeyRoles.Administrator));
+        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyIdClaim, TrueNasAdminAuthenticator.SessionKeyId));
+        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyNameClaim, username));
+        identity.AddClaim(new Claim(WebCookieAuthentication.TrueNasAdminSessionClaim, mechanism));
+        return identity;
     }
 
     private async Task<IActionResult> CompleteSignInAsync(

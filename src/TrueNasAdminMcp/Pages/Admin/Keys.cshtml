@@ -9,6 +9,67 @@
     <span class="environment-badge"><span class="status-dot"></span> Key store online</span>
 </div>
 
+@{
+    var lockActive = Model.Lockdown;
+    var timerIndefinite = !lockActive && Model.AutoLockdownAtUtc is null;
+    var timerState = lockActive ? "locked" : timerIndefinite ? "indefinite" : "active";
+    var timerBadgeClass = lockActive ? "status-revoked" : timerIndefinite ? "status-neutral" : "status-active";
+    var timerStatus = lockActive ? "Paused" : timerIndefinite ? "Stays on indefinitely" : "Timer active";
+    var canAddTime = !lockActive && Model.AutoLockdownAtUtc is not null;
+    var addTimeHint = lockActive ? "Lift lockdown before adding time." : "Choose a timer duration to enable adding time.";
+}
+<section class="auto-lockdown-bar is-@timerState" aria-labelledby="auto-lockdown-heading">
+    <div class="auto-lockdown-copy">
+        <div class="auto-lockdown-kicker">
+            <span class="eyebrow" id="auto-lockdown-heading">AUTO-LOCKDOWN TIMER</span>
+            <span class="status-badge @timerBadgeClass">@timerStatus</span>
+        </div>
+        @if (lockActive)
+        {
+            <div class="auto-lockdown-readout"><strong>Locked down</strong></div>
+            <p class="auto-lockdown-detail">MCP calls are rejected with HTTP 503. The timer is paused and the countdown restarts when you lift lockdown.</p>
+        }
+        else if (Model.AutoLockdownAtUtc is { } autoLockdownDeadline)
+        {
+            <div class="auto-lockdown-readout">
+                <strong data-countdown-utc="@autoLockdownDeadline.ToString("O")">@Model.AutoLockdownRemainingText</strong>
+                <span>remaining before automatic lockdown</span>
+            </div>
+            <p class="auto-lockdown-detail">MCP locks down automatically at <strong>@autoLockdownDeadline.ToString("yyyy-MM-dd HH:mm") UTC</strong>. Use <strong>Add time</strong> to extend this countdown without changing the saved timer duration.</p>
+        }
+        else
+        {
+            <div class="auto-lockdown-readout"><strong>Indefinitely</strong><span>no automatic lockdown scheduled</span></div>
+            <p class="auto-lockdown-detail">MCP stays on until you lock it down manually. Choose a duration under MCP connection below to enable the timer.</p>
+        }
+    </div>
+    <div class="auto-lockdown-actions">
+        @if (lockActive)
+        {
+            <form method="post" asp-page-handler="SetLockdown">
+                <input type="hidden" name="enabled" value="false" />
+                <button class="button button-primary" type="submit">Lift lockdown</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="SetLockdown" data-confirm="Lock down all MCP access now? Every MCP call will fail until you lift the lockdown here.">
+                <input type="hidden" name="enabled" value="true" />
+                <button class="button button-danger" type="submit">Lock down now</button>
+            </form>
+        }
+        <form method="post" asp-page-handler="AddAutoLockdownTime" class="auto-lockdown-add-form" title="@(canAddTime ? "Extend the current auto-lockdown deadline." : addTimeHint)">
+            <select name="minutes" aria-label="Time to add to the auto-lockdown timer" disabled="@(!canAddTime)">
+                @foreach (var addPreset in KeysModel.AutoLockdownAddPresets)
+                {
+                    <option value="@addPreset.Minutes" selected="@(addPreset.Minutes == KeysModel.AutoLockdownAddPresets[0].Minutes)">@addPreset.Label</option>
+                }
+            </select>
+            <button class="button button-secondary" type="submit" disabled="@(!canAddTime)">Add time</button>
+        </form>
+    </div>
+</section>
+
 @if (Model.CreatedToken is not null)
 {
     <section class="secret-reveal" aria-labelledby="created-key-heading">
@@ -168,15 +229,15 @@
 <section class="panel local-admin-panel" aria-labelledby="local-admin-heading">
     <div class="panel-heading">
         <div>
-            <h2 id="local-admin-heading">Local administrator sign-in</h2>
-            <p>Set the username and password used to sign in to this admin page. Passwords are hashed with PBKDF2-SHA256 and never stored in plaintext. Administrator bearer keys continue to work as recovery credentials.</p>
+            <h2 id="local-admin-heading">Local fallback sign-in</h2>
+            <p>TrueNAS system administrators sign in with their TrueNAS username and password or a TrueNAS user API key. This optional app-only password is a fallback when TrueNAS is unavailable; it is hashed with PBKDF2-SHA256 and never stored in plaintext. App administrator bearer keys remain recovery credentials.</p>
         </div>
         <span class="status-badge @(Model.LocalAdminConfigured ? "status-active" : "status-neutral")">@(Model.LocalAdminConfigured ? "Configured" : "Not configured")</span>
     </div>
     @if (Model.LocalAdminManagedByConfiguration)
     {
         <div class="local-admin-status">
-            <p>Password sign-in is managed by configuration for username <strong>@Model.LocalAdminConfiguredUsername</strong> (<code>Mcp__AdminUsername</code> and <code>Mcp__AdminPassword</code> or <code>Mcp__AdminPasswordFile</code>). Change those settings to rotate the credentials.</p>
+            <p>Local fallback password sign-in is managed by configuration for username <strong>@Model.LocalAdminConfiguredUsername</strong> (<code>Mcp__AdminUsername</code> and <code>Mcp__AdminPassword</code> or <code>Mcp__AdminPasswordFile</code>). Change those settings to rotate the credentials. TrueNAS administrator sign-in and app recovery keys are unaffected.</p>
         </div>
     }
     else
@@ -192,7 +253,7 @@
                     <input asp-for="LocalAdminPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Local administrator password" />
                 </div>
             </div>
-            <small class="field-help">@(Model.LocalAdminConfigured ? "Saving replaces the current local administrator password and signs out its older sessions." : "Saving enables username and password sign-in on the admin login page.")</small>
+            <small class="field-help">@(Model.LocalAdminConfigured ? "Saving replaces the current local fallback password and signs out its older sessions." : "Saving enables the optional app-only fallback password on the admin login page.")</small>
             <button class="button button-primary" type="submit">@(Model.LocalAdminConfigured ? "Update local administrator" : "Enable password sign-in")</button>
         </form>
     }

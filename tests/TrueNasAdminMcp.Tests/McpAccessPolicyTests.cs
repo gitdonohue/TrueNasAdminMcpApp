@@ -135,6 +135,71 @@ public sealed class McpAccessPolicyTests
     }
 
     [Fact]
+    public async Task ExtendAutoLockdown_AddsTimeToCurrentDeadline_AndPersists()
+    {
+        using var directory = new TemporaryDirectory();
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var time = new ManualTimeProvider(start);
+        var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
+        using (var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time))
+        {
+            await policy.SetAutoLockdownAsync(60, TestContext.Current.CancellationToken);
+            time.Advance(TimeSpan.FromMinutes(20));
+            Assert.Equal(start.AddMinutes(60), policy.AutoLockdownAtUtc);
+
+            await policy.ExtendAutoLockdownAsync(15, TestContext.Current.CancellationToken);
+            Assert.Equal(60, policy.AutoLockdownMinutes);
+            Assert.Equal(start.AddMinutes(75), policy.AutoLockdownAtUtc);
+            Assert.False(policy.Lockdown);
+        }
+
+        using (var reloaded = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time))
+        {
+            Assert.Equal(60, reloaded.AutoLockdownMinutes);
+            Assert.Equal(start.AddMinutes(75), reloaded.AutoLockdownAtUtc);
+            time.Advance(TimeSpan.FromMinutes(54));
+            Assert.False(await reloaded.EnforceAutoLockdownAsync(TestContext.Current.CancellationToken));
+            time.Advance(TimeSpan.FromMinutes(1));
+            Assert.True(await reloaded.EnforceAutoLockdownAsync(TestContext.Current.CancellationToken));
+            Assert.True(reloaded.Lockdown);
+        }
+    }
+
+    [Fact]
+    public async Task ExtendAutoLockdown_RejectsLockedIndefiniteAndInvalidValues()
+    {
+        using var directory = new TemporaryDirectory();
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var time = new ManualTimeProvider(start);
+        var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
+        using var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            policy.ExtendAutoLockdownAsync(0, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            policy.ExtendAutoLockdownAsync(McpAccessPolicy.MaxAutoLockdownMinutes + 1, TestContext.Current.CancellationToken));
+
+        await policy.SetLockdownAsync(true, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            policy.ExtendAutoLockdownAsync(15, TestContext.Current.CancellationToken));
+        Assert.Null(policy.AutoLockdownAtUtc);
+
+        await policy.SetLockdownAsync(false, TestContext.Current.CancellationToken);
+        await policy.SetAutoLockdownAsync(null, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            policy.ExtendAutoLockdownAsync(15, TestContext.Current.CancellationToken));
+        Assert.Null(policy.AutoLockdownAtUtc);
+
+        await policy.SetAutoLockdownAsync(60, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMinutes(61));
+        var expired = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            policy.ExtendAutoLockdownAsync(15, TestContext.Current.CancellationToken));
+        Assert.Contains("expired", expired.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(policy.Lockdown);
+        Assert.Null(policy.AutoLockdownAtUtc);
+    }
+
+    [Fact]
     public async Task TimerValidation_RejectsOutOfRangeValues()
     {
         using var directory = new TemporaryDirectory();

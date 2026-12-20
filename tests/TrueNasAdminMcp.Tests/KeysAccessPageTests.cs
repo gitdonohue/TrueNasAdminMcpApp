@@ -98,6 +98,52 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
         Assert.NotNull(policy.AutoLockdownAtUtc);
     }
 
+    [Fact]
+    public async Task TopBarShowsAutoLockdownTimerWithLockDownNowAndAddTimeActions()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var client = _factory.CreateClient();
+        var login = await client.GetStringAsync("/Admin/Login", cancellationToken);
+        using var loginResponse = await client.PostAsync("/Admin/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Token"] = McpApplicationFactory.BearerToken,
+            ["__RequestVerificationToken"] = WebAdminIntegrationTests.GetAntiforgeryToken(login)
+        }), cancellationToken);
+        var page = await loginResponse.Content.ReadAsStringAsync(cancellationToken);
+        var policy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
+
+        Assert.Contains("auto-lockdown-bar", page, StringComparison.Ordinal);
+        Assert.Contains("AUTO-LOCKDOWN TIMER", page, StringComparison.Ordinal);
+        Assert.Contains("Lock down now", page, StringComparison.Ordinal);
+        Assert.Contains("Add time", page, StringComparison.Ordinal);
+        Assert.NotNull(policy.AutoLockdownAtUtc);
+        var configuredMinutes = policy.AutoLockdownMinutes;
+        var originalDeadline = policy.AutoLockdownAtUtc!.Value;
+
+        page = await PostFormAsync(client, page, "AddAutoLockdownTime", new Dictionary<string, string>
+        {
+            ["minutes"] = "15"
+        }, cancellationToken);
+        Assert.Contains("Added 15 minutes to the auto-lockdown timer", page, StringComparison.Ordinal);
+        Assert.Equal(configuredMinutes, policy.AutoLockdownMinutes);
+        Assert.Equal(originalDeadline.AddMinutes(15), policy.AutoLockdownAtUtc);
+
+        page = await PostToggleAsync(client, page, "SetLockdown", true, cancellationToken);
+        Assert.Contains("Lift lockdown", page, StringComparison.Ordinal);
+        Assert.Null(policy.AutoLockdownAtUtc);
+
+        page = await PostFormAsync(client, page, "AddAutoLockdownTime", new Dictionary<string, string>
+        {
+            ["minutes"] = "15"
+        }, cancellationToken);
+        Assert.Contains("Lift lockdown before adding time", page, StringComparison.Ordinal);
+        Assert.Null(policy.AutoLockdownAtUtc);
+
+        page = await PostToggleAsync(client, page, "SetLockdown", false, cancellationToken);
+        Assert.Contains("Lock down now", page, StringComparison.Ordinal);
+        Assert.NotNull(policy.AutoLockdownAtUtc);
+    }
+
     private static async Task<string> PostToggleAsync(HttpClient client, string page, string handler, bool enabled, CancellationToken cancellationToken)
     {
         return await PostFormAsync(client, page, handler, new Dictionary<string, string>
