@@ -17,6 +17,15 @@ public sealed class PlaintextRequestGateMiddleware
     {
         if (!context.Request.IsHttps)
         {
+            // The dedicated loopback-only ports are expected to receive plain HTTP from a local
+            // TLS-terminating reverse proxy. LocalHttpPortGateMiddleware restricts each port to
+            // its intended routes; authentication and MCP lockdown still apply.
+            if (LocalHttpPortRouting.GetKind(context, options.Value) != LocalHttpPortKind.None)
+            {
+                await _next(context).ConfigureAwait(false);
+                return;
+            }
+
             var path = context.Request.Path;
             if (path.StartsWithSegments("/mcp"))
             {

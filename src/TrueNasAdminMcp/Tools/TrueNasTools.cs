@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using TrueNasAdminMcp.Configuration;
@@ -15,15 +14,17 @@ public sealed class TrueNasTools
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private readonly ITrueNasClient _client;
-    private readonly TrueNasOptions _options;
+    private readonly TrueNasOptionsProvider _optionsProvider;
     private readonly ILogger<TrueNasTools> _logger;
 
-    public TrueNasTools(ITrueNasClient client, IOptions<TrueNasOptions> options, ILogger<TrueNasTools> logger)
+    public TrueNasTools(ITrueNasClient client, TrueNasOptionsProvider options, ILogger<TrueNasTools> logger)
     {
         _client = client;
-        _options = options.Value;
+        _optionsProvider = options;
         _logger = logger;
     }
+
+    private TrueNasOptions Options => _optionsProvider.Current;
 
     [McpServerTool(Name = "truenas_system_overview")]
     [Description("Gets a read-only overview of this TrueNAS server: system information, readiness, active alerts, and update status. Start here when assessing the machine.")]
@@ -36,7 +37,7 @@ public sealed class TrueNasTools
             ["alerts"] = await ExecuteAsync("alert.list", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false),
             ["updates"] = await ExecuteAsync("update.status", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false)
         };
-        return JsonOutput.Format(ToElement(overview), _options);
+        return JsonOutput.Format(ToElement(overview), Options);
     }
 
     [McpServerTool(Name = "truenas_list_methods")]
@@ -54,7 +55,7 @@ public sealed class TrueNasTools
         var methods = await ExecuteAsync("core.get_methods", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false);
         if (methods.ValueKind != JsonValueKind.Object)
         {
-            return JsonOutput.Format(methods, _options);
+            return JsonOutput.Format(methods, Options);
         }
 
         var items = methods.EnumerateObject()
@@ -70,7 +71,7 @@ public sealed class TrueNasTools
             .Take(limit)
             .ToArray();
 
-        return JsonOutput.Format(ToElement(new { count = items.Length, methods = items }), _options);
+        return JsonOutput.Format(ToElement(new { count = items.Length, methods = items }), Options);
     }
 
     [McpServerTool(Name = "truenas_query")]
@@ -216,7 +217,7 @@ public sealed class TrueNasTools
         var serviceName = ToElement(service);
         var options = ToElement(new { silent = false });
         var result = await ExecuteAsync("service.control", new[] { operation, serviceName, options }, confirmed, cancellationToken).ConfigureAwait(false);
-        return JsonOutput.Format(result, _options);
+        return JsonOutput.Format(result, Options);
     }
 
     [McpServerTool(Name = "truenas_control_app")]
@@ -251,7 +252,7 @@ public sealed class TrueNasTools
         CancellationToken cancellationToken)
     {
         var result = await ExecuteAsync(method, parameters, confirmed, cancellationToken).ConfigureAwait(false);
-        return JsonOutput.Format(result, _options);
+        return JsonOutput.Format(result, Options);
     }
 
     private async Task<JsonElement> ExecuteAsync(
@@ -284,12 +285,12 @@ public sealed class TrueNasTools
 
     private void EnsureWriteAllowed(bool confirmed)
     {
-        if (_options.ReadOnly)
+        if (Options.ReadOnly)
         {
             throw new McpException("This server is configured as read-only. Set TrueNas:ReadOnly=false to permit state-changing methods.");
         }
 
-        if (_options.RequireConfirmationForWrites && !confirmed)
+        if (Options.RequireConfirmationForWrites && !confirmed)
         {
             throw new McpException("Write confirmation required. Explain the exact operation and impact to the user, obtain explicit approval, then repeat the call with confirmed=true.");
         }
@@ -311,9 +312,9 @@ public sealed class TrueNasTools
         if (options["limit"] is null ||
             !int.TryParse(options["limit"]!.ToJsonString(), out var limit) ||
             limit <= 0 ||
-            limit > _options.MaxQueryResults)
+            limit > Options.MaxQueryResults)
         {
-            options["limit"] = _options.MaxQueryResults;
+            options["limit"] = Options.MaxQueryResults;
         }
     }
 

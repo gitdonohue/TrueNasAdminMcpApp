@@ -85,7 +85,33 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
             AllowInsecureTransport = true,
             RequestTimeoutSeconds = 5
         });
-        return new TrueNasClient(options, NullLogger<TrueNasClient>.Instance);
+        return new TrueNasClient(new TrueNasOptionsProvider(options), NullLogger<TrueNasClient>.Instance);
+    }
+
+    [Fact]
+    public async Task Client_UsesUpdatedConnectionSettingsWithoutRestart()
+    {
+        await StartServerAsync();
+        var options = new TrueNasOptions
+        {
+            Uri = "ws://127.0.0.1:1/api/current",
+            Username = "admin",
+            ApiKey = "1-correct-key",
+            AllowInsecureTransport = true,
+            RequestTimeoutSeconds = 5
+        };
+        var provider = new TrueNasOptionsProvider(Options.Create(options));
+        await using var client = new TrueNasClient(provider, NullLogger<TrueNasClient>.Instance);
+
+        var failure = await Assert.ThrowsAsync<WebSocketException>(() =>
+            client.CallAsync("system.info", Array.Empty<JsonElement>(), TestContext.Current.CancellationToken));
+        Assert.Contains("127.0.0.1:1", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Access keys > TrueNAS connection", failure.Message, StringComparison.Ordinal);
+
+        options.Uri = _uri!.ToString();
+        provider.Update(options);
+        var result = await client.CallAsync("system.info", Array.Empty<JsonElement>(), TestContext.Current.CancellationToken);
+        Assert.Equal("nas-test", result.GetProperty("hostname").GetString());
     }
 
     private async Task StartServerAsync()

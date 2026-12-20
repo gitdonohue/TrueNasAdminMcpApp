@@ -1,16 +1,23 @@
 # HTTP is bound to NAS loopback ONLY for a TLS reverse proxy running on the same NAS.
-# Do not change this to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
+# Port 8081 is the general HTTP listener (health/ACME/optional direct HTTP MCP); port 8082
+# serves only MCP routes; port 8083 serves only the admin page and its assets.
+# Do not change these to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "http://+:8081"
+      ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
+      HEALTHCHECK_URL: "http://127.0.0.1:8083/health/live"
       AllowedHosts: "CHANGE_ME_PUBLIC_PROXY_DNS_NAME;localhost;127.0.0.1"
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
       Mcp__DataDirectory: "/data"
+      Mcp__LocalMcpHttpPort: "8082"
+      Mcp__LocalAdminHttpPort: "8083"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
       TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
