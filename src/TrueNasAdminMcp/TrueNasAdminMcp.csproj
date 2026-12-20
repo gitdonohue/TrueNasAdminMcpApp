@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TrueNasAdminMcp</RootNamespace>
+    <AssemblyName>TrueNasAdminMcp</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>gitdonohue</Authors>
+    <Description>Authenticated remote MCP administration server for TrueNAS SCALE.</Description>
+    <RepositoryUrl>https://github.com/gitdonohue/TrueNasAdminMcpApp</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+</Project>

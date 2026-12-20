@@ -1,0 +1,25 @@
+services:
+  truenas-admin-mcp:
+    build:
+      context: .
+    image: ghcr.io/gitdonohue/truenas-admin-mcp:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
+      Mcp__BearerToken: "${MCP_BEARER_TOKEN:?Set MCP_BEARER_TOKEN in .env}"
+      TrueNas__Uri: "${TRUENAS_URI:?Set TRUENAS_URI in .env}"
+      TrueNas__Username: "${TRUENAS_USERNAME:?Set TRUENAS_USERNAME in .env}"
+      TrueNas__ApiKey: "${TRUENAS_API_KEY:?Set TRUENAS_API_KEY in .env}"
+      TrueNas__AllowInsecureCertificate: "${TRUENAS_ALLOW_INSECURE_CERTIFICATE:-false}"
+      TrueNas__ReadOnly: "${TRUENAS_READ_ONLY:-false}"
+      TrueNas__RequireConfirmationForWrites: "true"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

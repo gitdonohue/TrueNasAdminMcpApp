@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/TrueNasAdminMcp/TrueNasAdminMcp.csproj" />
+  <Project Path="tests/TrueNasAdminMcp.Tests/TrueNasAdminMcp.Tests.csproj" />
+</Solution>

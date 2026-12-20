@@ -1,0 +1,106 @@
+using System.Text;
+using Microsoft.Extensions.Options;
+
+namespace TrueNasAdminMcp.Configuration;
+
+public static class OptionsValidation
+{
+    public static void ValidateMcp(McpOptions options)
+    {
+        ResolveFileSecret(options.BearerToken, options.BearerTokenFile, "Mcp:BearerTokenFile", value => options.BearerToken = value);
+
+        if (Encoding.UTF8.GetByteCount(options.BearerToken) < 32 || IsPlaceholder(options.BearerToken))
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Mcp:BearerToken (or Mcp:BearerTokenFile) must contain a random token of at least 32 UTF-8 bytes; deployment placeholders are rejected." });
+        }
+    }
+
+    public static void ValidateTrueNas(TrueNasOptions options)
+    {
+        ResolveFileSecret(options.ApiKey, options.ApiKeyFile, "TrueNas:ApiKeyFile", value => options.ApiKey = value);
+
+        var failures = new List<string>();
+        if (!System.Uri.TryCreate(options.Uri, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != "wss" && uri.Scheme != "ws"))
+        {
+            failures.Add("TrueNas:Uri must be an absolute ws:// or wss:// URI, normally wss://HOST/api/current.");
+        }
+        else
+        {
+            if (uri.Scheme == "ws" && !options.AllowInsecureTransport)
+            {
+                failures.Add("Plain ws:// is disabled. Use wss:// or explicitly set TrueNas:AllowInsecureTransport=true on a trusted network.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(uri.Query) || !string.IsNullOrWhiteSpace(uri.Fragment) || !string.IsNullOrWhiteSpace(uri.UserInfo))
+            {
+                failures.Add("TrueNas:Uri cannot contain user info, a query string, or a fragment.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(options.Username))
+        {
+            failures.Add("TrueNas:Username is required and must match the user linked to the API key.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.ApiKey) || IsPlaceholder(options.ApiKey) || IsPlaceholder(options.Username))
+        {
+            failures.Add("TrueNas:ApiKey (or TrueNas:ApiKeyFile) and TrueNas:Username must be real values; deployment placeholders are rejected.");
+        }
+
+        ValidateRange(failures, options.ConnectTimeoutSeconds, 1, 300, "TrueNas:ConnectTimeoutSeconds", 1, 300);
+        ValidateRange(failures, options.RequestTimeoutSeconds, 5, 3600, "TrueNas:RequestTimeoutSeconds", 5, 3600);
+        ValidateRange(failures, options.MaxMessageBytes, 1024, 100 * 1024 * 1024, "TrueNas:MaxMessageBytes", 1024, 100 * 1024 * 1024);
+        ValidateRange(failures, options.MaxQueryResults, 1, 10_000, "TrueNas:MaxQueryResults", 1, 10_000);
+        ValidateRange(failures, options.MaxResultCharacters, 1024, 10_000_000, "TrueNas:MaxResultCharacters", 1024, 10_000_000);
+
+        if (!string.IsNullOrWhiteSpace(options.CertificateAuthorityPath) && !File.Exists(options.CertificateAuthorityPath))
+        {
+            failures.Add($"TrueNas:CertificateAuthorityPath does not exist: {options.CertificateAuthorityPath}");
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new OptionsValidationException(TrueNasOptions.SectionName, typeof(TrueNasOptions), failures);
+        }
+    }
+
+    private static void ValidateRange(List<string> failures, int value, int minimum, int maximum, string name, int displayMinimum, int displayMaximum)
+    {
+        if (value < minimum || value > maximum)
+        {
+            failures.Add($"{name} must be between {displayMinimum} and {displayMaximum}.");
+        }
+    }
+
+    private static bool IsPlaceholder(string value)
+    {
+        return value.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("REPLACE_WITH", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ResolveFileSecret(string currentValue, string path, string settingName, Action<string> assign)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(currentValue))
+        {
+            throw new OptionsValidationException("Configuration", typeof(object), new[] { $"Set either {settingName} or its inline secret counterpart, not both." });
+        }
+
+        try
+        {
+            assign(File.ReadAllText(path).Trim());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new OptionsValidationException("Configuration", typeof(object), new[] { $"Unable to read {settingName}: {exception.Message}" });
+        }
+    }
+}

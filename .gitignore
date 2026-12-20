@@ -1,0 +1,17 @@
+bin/
+obj/
+out/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+coverage/
+.env
+secrets/
+*.pfx
+*.p12
+*.key
+*.pem
+artifacts/

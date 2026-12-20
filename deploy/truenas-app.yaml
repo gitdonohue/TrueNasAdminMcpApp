@@ -1,0 +1,27 @@
+# TrueNAS SCALE: Apps > Discover Apps > Custom App > Install via YAML.
+# Replace every CHANGE_ME value before saving. AllowedHosts contains host names/IPs only, not URLs.
+services:
+  truenas-admin-mcp:
+    image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      AllowedHosts: "CHANGE_ME_NAS_IP;CHANGE_ME_NAS_HOSTNAME;localhost;127.0.0.1"
+      Mcp__BearerToken: "CHANGE_ME_TO_AT_LEAST_32_RANDOM_CHARACTERS"
+      TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
+      TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
+      TrueNas__ApiKey: "CHANGE_ME_TRUENAS_API_KEY"
+      TrueNas__AllowInsecureTransport: "false"
+      TrueNas__AllowInsecureCertificate: "false"
+      TrueNas__ReadOnly: "false"
+      TrueNas__RequireConfirmationForWrites: "true"
+      TrueNas__RedactSecrets: "true"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
