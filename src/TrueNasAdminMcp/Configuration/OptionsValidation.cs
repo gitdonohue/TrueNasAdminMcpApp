@@ -25,6 +25,14 @@ public static class OptionsValidation
                 new[] { "Mcp:DataDirectory is required." });
         }
 
+        if (options.HttpPort is < 1 or > 65535 || options.HttpsPort is < 1 or > 65535)
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Mcp:HttpPort and Mcp:HttpsPort must be between 1 and 65535." });
+        }
+
         if (string.IsNullOrEmpty(options.BearerToken))
         {
             return; // First-run setup creates a managed administrator key through the web UI.

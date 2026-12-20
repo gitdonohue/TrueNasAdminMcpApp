@@ -32,6 +32,58 @@
     <article class="stat-card"><span>Administrators</span><strong>@Model.AdministratorCount</strong><small>MCP and management UI</small></article>
 </section>
 
+<section class="panel connection-panel" aria-labelledby="mcp-connection-heading">
+    <div class="panel-heading">
+        <div><h2 id="mcp-connection-heading">MCP connection</h2><p>Connect an MCP client to either endpoint. Use an MCP client key from the managed keys list below.</p></div>
+        <span class="count-badge">Streamable HTTP</span>
+    </div>
+    <div class="connection-body">
+        <div class="endpoint-grid">
+            <div class="endpoint-card">
+                <div class="endpoint-title"><span class="eyebrow">HTTPS ENDPOINT</span><span class="status-badge status-active">Recommended</span></div>
+                <div class="url-row">
+                    <input id="mcp-https-url" value="@Model.McpHttpsUrl" readonly aria-label="HTTPS MCP URL" />
+                    <button type="button" class="button button-secondary" data-copy-target="mcp-https-url">Copy</button>
+                </div>
+                <small>@(Model.AllowAnonymousMcp ? "Authorization optional — anonymous MCP access is enabled." : "Send Authorization: Bearer <MCP client key> with each request.")</small>
+            </div>
+            <div class="endpoint-card">
+                <div class="endpoint-title"><span class="eyebrow">HTTP ENDPOINT</span><span class="status-badge @(Model.AllowHttpMcp ? "status-expired" : "status-revoked")">@(Model.AllowHttpMcp ? "Enabled · unencrypted" : "Disabled")</span></div>
+                <div class="url-row">
+                    <input id="mcp-http-url" value="@Model.McpHttpUrl" readonly aria-label="HTTP MCP URL" />
+                    <button type="button" class="button button-secondary" data-copy-target="mcp-http-url">Copy</button>
+                </div>
+                <small>@(Model.AllowHttpMcp ? $"Plain HTTP is accepted on port {Model.HttpPort}. Bearer tokens and tool traffic are not encrypted." : $"Enable non-HTTPS MCP access below to use this URL on port {Model.HttpPort}. The endpoint is rejected while disabled.")</small>
+            </div>
+        </div>
+
+        <div class="access-options" aria-label="MCP access controls">
+            <div class="access-option">
+                <div>
+                    <h3>Non-HTTPS MCP access</h3>
+                    <p>Allow <code>/mcp</code> over the plain HTTP listener on port @Model.HttpPort. Traffic is unencrypted; enable only on a trusted LAN. Requires the HTTP listener and published port from the quick-start manifest.</p>
+                </div>
+                <span class="status-badge @(Model.AllowHttpMcp ? "status-expired" : "status-revoked")">@(Model.AllowHttpMcp ? "Enabled" : "Disabled")</span>
+                <form method="post" asp-page-handler="SetHttpAccess" data-confirm="@(Model.AllowHttpMcp ? "" : "Enable unencrypted HTTP MCP access? Bearer tokens and NAS data will be sent in plaintext.")">
+                    <input type="hidden" name="enabled" value="@((!Model.AllowHttpMcp).ToString().ToLowerInvariant())" />
+                    <button class="button @(Model.AllowHttpMcp ? "button-secondary" : "button-danger-small")" type="submit">@(Model.AllowHttpMcp ? "Disable HTTP" : "Enable HTTP")</button>
+                </form>
+            </div>
+            <div class="access-option">
+                <div>
+                    <h3>Allow MCP without a bearer token</h3>
+                    <p>Accept MCP requests that have no <code>Authorization</code> header. Anyone who can reach the endpoint gets the server's configured TrueNAS tool permissions. Requests with an invalid or revoked token are still rejected.</p>
+                </div>
+                <span class="status-badge @(Model.AllowAnonymousMcp ? "status-expired" : "status-revoked")">@(Model.AllowAnonymousMcp ? "Enabled" : "Disabled")</span>
+                <form method="post" asp-page-handler="SetAnonymousAccess" data-confirm="@(Model.AllowAnonymousMcp ? "" : "Allow MCP without a bearer token? Anyone who can reach the endpoint will be able to use the server's TrueNAS tools.")">
+                    <input type="hidden" name="enabled" value="@((!Model.AllowAnonymousMcp).ToString().ToLowerInvariant())" />
+                    <button class="button @(Model.AllowAnonymousMcp ? "button-secondary" : "button-danger-small")" type="submit">@(Model.AllowAnonymousMcp ? "Require tokens" : "Allow anonymous")</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>
+
 <div class="content-grid">
     <section class="panel create-panel">
         <div class="panel-heading"><div><h2>Create a key</h2><p>Generate a unique credential for an LLM or administrator.</p></div></div>
@@ -49,6 +101,7 @@
 
             <label asp-for="ExpiresInDays">Expires after</label>
             <select asp-for="ExpiresInDays" aria-label="Expiration period">
+                <option value="1">1 day</option>
                 <option value="30">30 days</option>
                 <option value="90">90 days</option>
                 <option value="365">1 year</option>

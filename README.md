@@ -20,6 +20,7 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
 - Guided first-run web setup with automatic self-signed HTTPS certificate creation, no token files or PFX required.
+- Admin-controlled HTTPS/HTTP MCP endpoints, optional HTTP and anonymous MCP toggles, and copyable endpoint URLs.
 - Native HTTPS or loopback-only HTTP for a local TLS proxy, health probes, non-root container, and hardened Compose settings.
 - Unit tests, authenticated MCP protocol tests, web administration tests, and first-run setup integration tests.
 
@@ -57,7 +58,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
 2. Paste [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) **as-is** into the custom configuration. Do not edit any values.
-3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool.
+3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8080`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8080 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs.
 
 ### 3. Complete setup in the browser
 
@@ -70,9 +71,9 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 3. In the wizard, enter the setup code, the API-key owner's username, and the API key. The TrueNAS URI (`wss://NAS_HOST/api/current`) is prefilled from the browser hostname; adjust it if the NAS is reachable under a different name. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
 4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated administrator token **once**.
-5. Copy the administrator token immediately, then continue to the administration UI. You can create separate MCP client keys under **Access keys**.
+5. Copy the administrator token immediately, then continue to the administration UI. The **Access keys** page shows copyable HTTPS and HTTP MCP URLs, lets you enable optional non-HTTPS or anonymous MCP access, and lets you create separate MCP client keys (including 1-day keys).
 
-MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoint is `https://NAS_HOST:8443/mcp`.
+MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled in the admin UI—`http://NAS_HOST:8080/mcp`. Plain HTTP requests to any other path are rejected, so the admin UI and setup wizard remain HTTPS-only.
 
 > The zero-edit quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so it works without knowing the NAS address in advance. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
 
@@ -118,8 +119,11 @@ After first-run setup, open `https://NAS_HOST:8443/Admin/Keys` and sign in with 
 
 The **Keys** view can:
 
+- Show copyable **HTTPS** and **HTTP** MCP URLs derived from the address used to open the admin UI.
+- Toggle **non-HTTPS MCP access**: plain HTTP `/mcp` requests are rejected until enabled. When enabled, bearer tokens and tool traffic are unencrypted; use only on a trusted LAN.
+- Toggle **anonymous MCP access**: when enabled, MCP requests with no `Authorization` header use the server's configured TrueNAS permissions. Requests that present an invalid, expired, or revoked token are still rejected. Both toggles are off by default and persist in `/data/mcp-access.json` with owner-only permissions.
 - Generate cryptographically random `tmcp_` tokens for MCP clients or administrators.
-- Set optional expiration from 1 to 3650 days and revoke managed keys immediately.
+- Set optional expiration from 1 to 3650 days (presets include **1 day**, 30 days, 90 days, 1 year, or never) and revoke managed keys immediately.
 - Show each new token once; only its SHA-256 hash and prefix are persisted.
 - Display creation, expiration, last-use, role, and status metadata.
 
@@ -133,6 +137,7 @@ Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied container
 - `activity.jsonl` — bounded activity history, compacted periodically to the configured retention.
 - `untrusted-setup.pfx` — auto-generated self-signed HTTPS certificate when no trusted PFX is configured.
 - `setup.code` — one-time setup code while setup is pending; deleted after completion.
+- `mcp-access.json` — persisted HTTP-access and anonymous-MCP toggles; written owner-only.
 
 The quick-start manifest keeps these files in the TrueNAS-managed `truenas-admin-mcp-data` Docker named volume under the Apps pool. Protect and back up the Apps pool accordingly. The hardened manifests mount an explicit host dataset at `/data`; keep that directory restricted to container UID `1000`. The default history limit is 5000 events.
 
@@ -205,7 +210,9 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__BearerTokenFile` | none | Read the bootstrap token from a file instead of inline; do not set both |
 | `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for saved configuration, key hashes, and activity history |
 | `Mcp__ActivityRetention` | `5000` | Maximum retained activity events, from 100 to 100000 |
-| `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies over direct HTTP |
+| `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies and non-MCP HTTP pages over direct HTTP |
+| `Mcp__HttpPort` | `8080` | External HTTP port shown in the admin UI URLs |
+| `Mcp__HttpsPort` | `8443` | HTTPS port used for the displayed URL when administered over HTTP (dev only) |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | User linked to the TrueNAS API key; can be supplied by first-run setup |
 | `TrueNas__ApiKey` | none | TrueNAS API key; can be supplied by first-run setup |

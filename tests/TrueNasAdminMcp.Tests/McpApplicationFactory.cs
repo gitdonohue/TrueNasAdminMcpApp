@@ -17,6 +17,8 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
 
     public virtual bool UseFirstRunConfiguration => false;
 
+    public virtual bool AllowInsecureWebCookies => true;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -26,7 +28,7 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
             {
                 ["AllowedHosts"] = "*",
                 ["Mcp:DataDirectory"] = DataDirectory,
-                ["Mcp:AllowInsecureWebCookies"] = "true"
+                ["Mcp:AllowInsecureWebCookies"] = AllowInsecureWebCookies ? "true" : "false"
             };
             if (!UseFirstRunConfiguration)
             {
@@ -43,6 +45,25 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<ITrueNasClient>();
             services.AddSingleton<ITrueNasClient>(TrueNas);
         });
+    }
+
+    public new HttpClient CreateClient()
+    {
+        return CreateClient(new WebApplicationFactoryClientOptions());
+    }
+
+    public new HttpClient CreateClient(WebApplicationFactoryClientOptions options)
+    {
+        var client = base.CreateClient(options);
+        client.BaseAddress = new Uri("https://localhost");
+        return client;
+    }
+
+    public HttpClient CreateHttpClient()
+    {
+        var client = CreateClient();
+        client.BaseAddress = new Uri("http://localhost");
+        return client;
     }
 
     protected override void Dispose(bool disposing)

@@ -103,6 +103,7 @@ builder.Services.AddRazorPages(options =>
 builder.Services.AddSingleton<IApiKeyService, ApiKeyService>();
 builder.Services.AddSingleton<IActivityLog, ActivityLog>();
 builder.Services.AddSingleton<IFirstRunService, FirstRunService>();
+builder.Services.AddSingleton<IMcpAccessPolicy, McpAccessPolicy>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -139,6 +140,17 @@ var app = builder.Build();
 _ = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
 _ = app.Services.GetRequiredService<IApiKeyService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
+var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
+if (mcpAccess.AllowHttpMcp)
+{
+    app.Logger.LogWarning("Unencrypted HTTP MCP access is enabled. Use it only on a trusted network.");
+}
+
+if (mcpAccess.AllowAnonymousMcp)
+{
+    app.Logger.LogWarning("Anonymous MCP access is enabled. MCP clients can use tools without a bearer token.");
+}
+
 var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
@@ -183,6 +195,8 @@ app.Use(async (context, next) =>
 
     await next();
 });
+
+app.UseMiddleware<PlaintextRequestGateMiddleware>();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -229,6 +243,7 @@ app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<ActivityMiddleware>();
+app.UseMiddleware<McpAuthenticationGateMiddleware>();
 app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
@@ -243,7 +258,7 @@ app.MapGet("/", () => Results.Ok(new
 })).RequireAuthorization("McpAccess");
 app.MapGet("/admin", () => Results.Redirect("/Admin/Keys")).RequireAuthorization("WebAdmin");
 app.MapRazorPages().RequireRateLimiting("web");
-app.MapMcp("/mcp").RequireAuthorization("McpAccess").RequireRateLimiting("mcp");
+app.MapMcp("/mcp").RequireRateLimiting("mcp");
 
 await app.RunAsync();
 return 0;
