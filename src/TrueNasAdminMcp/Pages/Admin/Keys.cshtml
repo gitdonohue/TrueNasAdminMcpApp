@@ -68,6 +68,10 @@
                 <small>@(Model.CertificateStatus.HasActiveCertificate && !string.IsNullOrWhiteSpace(Model.CertificateStatus.ActiveDomain) ? $"Uses the Let's Encrypt certificate for {Model.CertificateStatus.ActiveDomain} on port {Model.HttpsPort}." : $"Uses the current HTTPS address on port {Model.HttpsPort}.")</small>
             </div>
         </div>
+        @if (!string.IsNullOrEmpty(Model.LocalProxyPortSummary))
+        {
+            <p class="muted"><small>Local-only reverse-proxy HTTP endpoints: @Model.LocalProxyPortSummary. Publish on loopback only; see the README for an Nginx example.</small></p>
+        }
 
         <div class="access-options" aria-label="MCP access controls">
             <div class="access-option access-option-lockdown @(Model.Lockdown ? "is-locked" : "")">
@@ -143,6 +147,35 @@
             </form>
         </div>
     </div>
+</section>
+
+<section class="panel truenas-connection-panel" aria-labelledby="truenas-connection-heading">
+    <div class="panel-heading">
+        <div>
+            <h2 id="truenas-connection-heading">TrueNAS connection</h2>
+            <p>The app connects to TrueNAS from inside its container. Docker DNS does not resolve mDNS names such as <code>truenas.local</code> unless the container maps them; the quick manifest maps <code>truenas.local</code> automatically. If tool calls report a connection or name-resolution error, use the NAS's LAN IP here (for example <code>wss://192.168.1.10/api/current</code>).</p>
+        </div>
+        <span class="count-badge">WebSocket JSON-RPC</span>
+    </div>
+    <form method="post" asp-page-handler="SaveTrueNasConnection" class="truenas-connection-form">
+        <div class="certificate-fields">
+            <div>
+                <label asp-for="TrueNasUri">TrueNAS WebSocket URI</label>
+                <input asp-for="TrueNasUri" placeholder="wss://192.168.1.10/api/current" autocomplete="off" spellcheck="false" aria-label="TrueNAS WebSocket URI" />
+            </div>
+            <div>
+                <label asp-for="TrueNasUsername">Username</label>
+                <input asp-for="TrueNasUsername" placeholder="API-key owner" autocomplete="username" aria-label="TrueNAS username" />
+            </div>
+            <div>
+                <label asp-for="TrueNasApiKey">API key (leave blank to keep current)</label>
+                <input asp-for="TrueNasApiKey" type="password" autocomplete="new-password" placeholder="Current key is stored securely" aria-label="New TrueNAS API key" />
+            </div>
+        </div>
+        <label class="checkbox-row"><input asp-for="TrueNasAllowInsecureCertificate" /><span><strong>Allow a self-signed TrueNAS certificate</strong><small>Disable this when the TrueNAS connection uses a certificate from a trusted CA.</small></span></label>
+        <label class="checkbox-row"><input asp-for="TrueNasReadOnly" /><span><strong>Read-only monitoring mode</strong><small>Block all state-changing TrueNAS methods.</small></span></label>
+        <button class="button button-primary" type="submit">Save TrueNAS connection</button>
+    </form>
 </section>
 
 <div class="content-grid">

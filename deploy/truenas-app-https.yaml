@@ -1,18 +1,25 @@
 # Recommended HTTPS deployment: Apps > Discover Apps > Custom App > Install via YAML.
 # Use a passwordless PFX readable only by container UID 1000 and secret files with mode 0400.
+# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
+# (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
+# ports on a LAN/WAN interface.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
       - "8443:8443"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "https://+:8443"
+      ASPNETCORE_URLS: "https://+:8443;http://+:8082;http://+:8083"
       ASPNETCORE_Kestrel__Certificates__Default__Path: "/tls/server.pfx"
       HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
       AllowedHosts: "CHANGE_ME_DNS_NAME;CHANGE_ME_NAS_IP;localhost;127.0.0.1"
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
       Mcp__DataDirectory: "/data"
+      Mcp__LocalMcpHttpPort: "8082"
+      Mcp__LocalAdminHttpPort: "8083"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
       TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"

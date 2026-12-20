@@ -4,6 +4,8 @@ namespace TrueNasAdminMcp.Configuration;
 
 public sealed class FirstRunSettings
 {
+    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+
     public string Uri { get; set; } = string.Empty;
 
     public string Username { get; set; } = string.Empty;
@@ -15,6 +17,13 @@ public sealed class FirstRunSettings
     public static string SettingsPath(string dataDirectory) => Path.Combine(dataDirectory, "truenas-settings.json");
 
     public static string ApiKeyPath(string dataDirectory) => Path.Combine(dataDirectory, "truenas_api_key");
+
+    public static void Save(string dataDirectory, FirstRunSettings settings, string apiKey)
+    {
+        Directory.CreateDirectory(dataDirectory);
+        WriteProtectedText(SettingsPath(dataDirectory), JsonSerializer.Serialize(settings, SerializerOptions));
+        WriteProtectedText(ApiKeyPath(dataDirectory), apiKey);
+    }
 
     public static void ApplySavedSettings(TrueNasOptions options, string dataDirectory)
     {
@@ -34,9 +43,23 @@ public sealed class FirstRunSettings
         options.Username = settings.Username;
         options.AllowInsecureCertificate = settings.AllowInsecureCertificate;
         options.ReadOnly = settings.ReadOnly;
-        if (string.IsNullOrWhiteSpace(options.ApiKey) && string.IsNullOrWhiteSpace(options.ApiKeyFile) && File.Exists(ApiKeyPath(dataDirectory)))
+        var savedApiKeyPath = ApiKeyPath(dataDirectory);
+        if (File.Exists(savedApiKeyPath))
         {
-            options.ApiKeyFile = ApiKeyPath(dataDirectory);
+            options.ApiKey = string.Empty;
+            options.ApiKeyFile = savedApiKeyPath;
         }
+    }
+
+    private static void WriteProtectedText(string path, string value)
+    {
+        var temporaryPath = path + ".tmp";
+        File.WriteAllText(temporaryPath, value);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        File.Move(temporaryPath, path, true);
     }
 }

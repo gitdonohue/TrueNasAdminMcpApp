@@ -13,7 +13,9 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
 
     public FakeTrueNasClient TrueNas { get; } = new();
 
-    public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "truenas-admin-mcp-tests", Guid.NewGuid().ToString("N"));
+    public virtual string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "truenas-admin-mcp-tests", Guid.NewGuid().ToString("N"));
+
+    protected virtual bool DeleteDataDirectoryOnDispose => true;
 
     public virtual bool UseFirstRunConfiguration => false;
 
@@ -74,7 +76,7 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing)
+        if (disposing && DeleteDataDirectoryOnDispose)
         {
             try
             {

@@ -16,7 +16,7 @@
         </ol>
     </section>
     <section class="setup-form-section">
-        @if (!ViewContext.HttpContext.Request.IsHttps)
+        @if (!Model.IsSecureRequest)
         {
             <div class="alert alert-warning" role="note"><strong>Unencrypted HTTP setup.</strong> This page is available over HTTP only while first-run setup is incomplete. The setup code, TrueNAS API key, and generated administrator token will cross the network unencrypted—use a trusted LAN or prefer the HTTPS setup URL.</div>
         }
@@ -48,7 +48,7 @@
 
                 <label asp-for="TrueNasUri">TrueNAS WebSocket URI</label>
                 <input asp-for="TrueNasUri" placeholder="wss://192.168.1.10/api/current" aria-label="TrueNAS WebSocket URI" />
-                <small class="field-help">Prefilled from the address in your browser. Change it if TrueNAS is reached through another hostname or IP.</small>
+                <small class="field-help">The app connects to TrueNAS from inside its container. The quick manifest maps <code>truenas.local</code> to the NAS host; for other mDNS names use the NAS's LAN IP (for example <code>wss://192.168.1.10/api/current</code>). You can also change this later under Access keys > TrueNAS connection.</small>
 
                 <label asp-for="Username">TrueNAS username</label>
                 <input asp-for="Username" autocomplete="username" placeholder="API-key owner" aria-label="TrueNAS username" />

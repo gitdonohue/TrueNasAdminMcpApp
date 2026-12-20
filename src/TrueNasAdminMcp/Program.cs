@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -32,10 +35,11 @@ builder.Services.AddOptions<LetsEncryptOptions>()
     .Configure(OptionsValidation.ValidateLetsEncrypt);
 builder.Services.AddOptions<TrueNasOptions>()
     .Bind(builder.Configuration.GetSection(TrueNasOptions.SectionName))
-    .Configure(options => FirstRunSettings.ApplySavedSettings(
-        options,
-        builder.Configuration.GetValue<string>("Mcp:DataDirectory") ?? "data"))
+    .Configure<IOptions<McpOptions>>((options, mcpOptions) =>
+        FirstRunSettings.ApplySavedSettings(options, mcpOptions.Value.DataDirectory))
     .Configure(OptionsValidation.ValidateTrueNas);
+builder.Services.AddDataProtection().SetApplicationName("TrueNasAdminMcp");
+builder.Services.AddSingleton<IConfigureOptions<KeyManagementOptions>, ConfigureDataProtectionKeys>();
 
 builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(BearerAuthenticationHandler.SchemeName, null)
@@ -136,6 +140,7 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 
+builder.Services.AddSingleton<TrueNasOptionsProvider>();
 builder.Services.AddSingleton<ITrueNasClient, TrueNasClient>();
 builder.Services
     .AddMcpServer()
@@ -146,11 +151,12 @@ builder.Services
 var app = builder.Build();
 
 // Resolve options before accepting traffic so missing or unsafe secrets fail fast.
-_ = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
+var mcpOptions = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
 _ = app.Services.GetRequiredService<IOptions<LetsEncryptOptions>>().Value;
 _ = app.Services.GetRequiredService<IApiKeyService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
 _ = app.Services.GetRequiredService<ILetsEncryptService>();
+_ = app.Services.GetRequiredService<TrueNasOptionsProvider>();
 var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
 if (mcpAccess.AllowHttpMcp)
 {
@@ -167,6 +173,14 @@ if (mcpAccess.Lockdown)
     app.Logger.LogWarning("MCP lockdown is active. All MCP calls will be rejected until the lockdown is lifted in the admin page.");
 }
 
+if (mcpOptions.LocalMcpHttpPort > 0 || mcpOptions.LocalAdminHttpPort > 0)
+{
+    app.Logger.LogInformation(
+        "Dedicated reverse-proxy HTTP ports configured: MCP-only {LocalMcpHttpPort}, admin-only {LocalAdminHttpPort}. Publish these listeners on loopback (127.0.0.1) only and include them in ASPNETCORE_URLS.",
+        mcpOptions.LocalMcpHttpPort,
+        mcpOptions.LocalAdminHttpPort);
+}
+
 var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
@@ -175,7 +189,7 @@ if (firstRun.IsSetupRequired())
     app.Logger.LogWarning("Or open this HTTPS setup URL: {SetupUrl}", SetupUrlBuilder.Build(app.Configuration, setupCode));
 }
 
-var trueNasOptions = app.Services.GetRequiredService<IOptions<TrueNasOptions>>().Value;
+var trueNasOptions = app.Services.GetRequiredService<TrueNasOptionsProvider>().Current;
 app.Logger.LogInformation(
     "TrueNAS MCP security: ReadOnly={ReadOnly}, RequireConfirmationForWrites={Confirmation}, RedactSecrets={Redaction}.",
     trueNasOptions.ReadOnly,
@@ -192,6 +206,26 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         status = StatusCodes.Status500InternalServerError
     });
 }));
+
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (JsonException exception) when (context.Request.Path.StartsWithSegments("/mcp") && !context.Response.HasStarted)
+    {
+        app.Logger.LogWarning("Rejected malformed MCP request: {Message}", exception.Message);
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            jsonrpc = "2.0",
+            id = (string?)null,
+            error = new { code = -32600, message = "Invalid Request" }
+        });
+    }
+});
 
 // Trust forwarding headers only from the default loopback proxies used by the local TLS reverse-proxy deployment.
 app.UseForwardedHeaders(new ForwardedHeadersOptions
@@ -214,6 +248,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.UseMiddleware<LocalHttpPortGateMiddleware>();
 app.UseMiddleware<PlaintextRequestGateMiddleware>();
 
 if (!app.Environment.IsDevelopment())

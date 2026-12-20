@@ -50,6 +50,9 @@ public sealed class SetupModel : PageModel
 
     public string AdminUrl { get; private set; } = "/Admin/Login";
 
+    public bool IsSecureRequest =>
+        HttpContext.Request.IsHttps || LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
+
     public IActionResult OnGet()
     {
         if (!_firstRun.IsSetupRequired())
@@ -92,7 +95,9 @@ public sealed class SetupModel : PageModel
             CreatedToken = created.Token;
             SetupCode = string.Empty;
             ApiKey = string.Empty;
-            AdminUrl = HttpContext.Request.IsHttps
+            var requestIsSecure = HttpContext.Request.IsHttps ||
+                LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
+            AdminUrl = requestIsSecure
                 ? Url.Page("/Admin/Login") ?? "/Admin/Login"
                 : BuildHttpsAdminUrl();
             await _activity.RecordAsync(new ActivityEvent

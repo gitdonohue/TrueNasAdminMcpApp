@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
+using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Security;
 
@@ -32,16 +33,18 @@ public interface IFirstRunService
 
 public sealed class FirstRunService : IFirstRunService
 {
-    private static readonly JsonSerializerOptions SettingsSerializerOptions = new() { WriteIndented = true };
     private readonly McpOptions _mcpOptions;
-    private readonly TrueNasOptions _trueNasOptions;
+    private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly IApiKeyService _apiKeys;
     private readonly string _setupCodePath;
 
-    public FirstRunService(IOptions<McpOptions> mcpOptions, IOptions<TrueNasOptions> trueNasOptions, IApiKeyService apiKeys)
+    public FirstRunService(
+        IOptions<McpOptions> mcpOptions,
+        TrueNasOptionsProvider trueNasOptions,
+        IApiKeyService apiKeys)
     {
         _mcpOptions = mcpOptions.Value;
-        _trueNasOptions = trueNasOptions.Value;
+        _trueNasOptions = trueNasOptions;
         _apiKeys = apiKeys;
         _setupCodePath = Path.Combine(_mcpOptions.DataDirectory, "setup.code");
         if (IsSetupRequired())
@@ -57,7 +60,8 @@ public sealed class FirstRunService : IFirstRunService
         var hasAdministrator = Encoding.UTF8.GetByteCount(_mcpOptions.BearerToken) >= 32 ||
             _apiKeys.GetKeys().Any(key => key.Role == ApiKeyRoles.Administrator && key.RevokedUtc is null &&
                 (!key.ExpiresUtc.HasValue || key.ExpiresUtc.Value > DateTimeOffset.UtcNow));
-        var hasTrueNas = !string.IsNullOrWhiteSpace(_trueNasOptions.Username) && !string.IsNullOrWhiteSpace(_trueNasOptions.ApiKey);
+        var trueNasOptions = _trueNasOptions.Current;
+        var hasTrueNas = !string.IsNullOrWhiteSpace(trueNasOptions.Username) && !string.IsNullOrWhiteSpace(trueNasOptions.ApiKey);
         return !hasAdministrator || !hasTrueNas;
     }
 
@@ -75,33 +79,26 @@ public sealed class FirstRunService : IFirstRunService
             throw new UnauthorizedAccessException("The one-time setup code is incorrect. Copy the current code from the app logs.");
         }
 
-        var validatedOptions = new TrueNasOptions
-        {
-            Uri = input.TrueNasUri.Trim(),
-            Username = input.Username.Trim(),
-            ApiKey = input.ApiKey.Trim(),
-            AllowInsecureCertificate = input.AllowInsecureCertificate,
-            ReadOnly = input.ReadOnly
-        };
+        var validatedOptions = _trueNasOptions.Current.Clone();
+        validatedOptions.Uri = input.TrueNasUri.Trim();
+        validatedOptions.Username = input.Username.Trim();
+        validatedOptions.ApiKey = input.ApiKey.Trim();
+        validatedOptions.ApiKeyFile = string.Empty;
+        validatedOptions.AllowInsecureCertificate = input.AllowInsecureCertificate;
+        validatedOptions.ReadOnly = input.ReadOnly;
         OptionsValidation.ValidateTrueNas(validatedOptions);
 
-        Directory.CreateDirectory(_mcpOptions.DataDirectory);
-        var settings = new FirstRunSettings
-        {
-            Uri = validatedOptions.Uri,
-            Username = validatedOptions.Username,
-            AllowInsecureCertificate = validatedOptions.AllowInsecureCertificate,
-            ReadOnly = validatedOptions.ReadOnly
-        };
-        WriteProtectedText(FirstRunSettings.SettingsPath(_mcpOptions.DataDirectory), JsonSerializer.Serialize(settings, SettingsSerializerOptions));
-        WriteProtectedText(FirstRunSettings.ApiKeyPath(_mcpOptions.DataDirectory), validatedOptions.ApiKey);
-
-        _trueNasOptions.Uri = validatedOptions.Uri;
-        _trueNasOptions.Username = validatedOptions.Username;
-        _trueNasOptions.ApiKey = validatedOptions.ApiKey;
-        _trueNasOptions.ApiKeyFile = string.Empty;
-        _trueNasOptions.AllowInsecureCertificate = validatedOptions.AllowInsecureCertificate;
-        _trueNasOptions.ReadOnly = validatedOptions.ReadOnly;
+        FirstRunSettings.Save(
+            _mcpOptions.DataDirectory,
+            new FirstRunSettings
+            {
+                Uri = validatedOptions.Uri,
+                Username = validatedOptions.Username,
+                AllowInsecureCertificate = validatedOptions.AllowInsecureCertificate,
+                ReadOnly = validatedOptions.ReadOnly
+            },
+            validatedOptions.ApiKey);
+        _trueNasOptions.Update(validatedOptions);
 
         var administrator = await _apiKeys.CreateAsync("Initial administrator", ApiKeyRoles.Administrator, null, cancellationToken).ConfigureAwait(false);
         if (File.Exists(_setupCodePath))

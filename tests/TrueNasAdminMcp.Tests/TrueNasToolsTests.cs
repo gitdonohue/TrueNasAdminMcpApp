@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Tools;
+using TrueNasAdminMcp.TrueNas;
 using Xunit;
 
 namespace TrueNasAdminMcp.Tests;
@@ -113,12 +114,30 @@ public sealed class TrueNasToolsTests
         Assert.DoesNotContain("user.create", result, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RuntimeOptionsUpdate_AppliesReadOnlyImmediately()
+    {
+        var options = new TrueNasOptions();
+        var provider = new TrueNasOptionsProvider(Options.Create(options));
+        var client = new FakeTrueNasClient();
+        var tools = new TrueNasTools(client, provider, NullLogger<TrueNasTools>.Instance);
+        var updated = options.Clone();
+        updated.ReadOnly = true;
+        provider.Update(updated);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() =>
+            tools.CreateSnapshot("tank/data", "snap", confirmed: true, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Contains("read-only", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(client.Calls);
+    }
+
     private static (TrueNasTools Tools, FakeTrueNasClient Client) CreateTools(Action<TrueNasOptions>? configure = null)
     {
         var options = new TrueNasOptions();
         configure?.Invoke(options);
         var client = new FakeTrueNasClient();
-        var tools = new TrueNasTools(client, Options.Create(options), NullLogger<TrueNasTools>.Instance);
+        var tools = new TrueNasTools(client, new TrueNasOptionsProvider(Options.Create(options)), NullLogger<TrueNasTools>.Instance);
         return (tools, client);
     }
 }

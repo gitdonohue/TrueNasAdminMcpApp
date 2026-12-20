@@ -3,7 +3,6 @@ using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
 
 namespace TrueNasAdminMcp.TrueNas;
@@ -11,15 +10,15 @@ namespace TrueNasAdminMcp.TrueNas;
 public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-    private readonly TrueNasOptions _options;
+    private readonly TrueNasOptionsProvider _optionsProvider;
     private readonly ILogger<TrueNasClient> _logger;
     private readonly SemaphoreSlim _connectionLock = new(1, 1);
     private Connection? _connection;
     private bool _disposed;
 
-    public TrueNasClient(IOptions<TrueNasOptions> options, ILogger<TrueNasClient> logger)
+    public TrueNasClient(TrueNasOptionsProvider options, ILogger<TrueNasClient> logger)
     {
-        _options = options.Value;
+        _optionsProvider = options;
         _logger = logger;
     }
 
@@ -31,8 +30,9 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         TrueNasMethod.Validate(method);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var connection = await GetConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await CallOnConnectionAsync(connection, method, parameters, cancellationToken).ConfigureAwait(false);
+        var snapshot = _optionsProvider.Snapshot();
+        var connection = await GetConnectionAsync(snapshot.Revision, cancellationToken).ConfigureAwait(false);
+        return await CallOnConnectionAsync(connection, method, parameters, snapshot.Options, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -59,10 +59,10 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         }
     }
 
-    private async Task<Connection> GetConnectionAsync(CancellationToken cancellationToken)
+    private async Task<Connection> GetConnectionAsync(long requestedRevision, CancellationToken cancellationToken)
     {
         var existing = _connection;
-        if (existing?.IsUsable == true)
+        if (existing?.IsUsable == true && existing.Revision == requestedRevision)
         {
             return existing;
         }
@@ -70,7 +70,8 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_connection?.IsUsable == true)
+            var (options, revision) = _optionsProvider.Snapshot();
+            if (_connection?.IsUsable == true && _connection.Revision == revision)
             {
                 return _connection;
             }
@@ -84,19 +85,29 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             var socket = new ClientWebSocket();
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-            ConfigureTls(socket.Options);
+            ConfigureTls(socket.Options, options);
 
-            var connection = new Connection(socket, _options.MaxMessageBytes);
+            var connection = new Connection(socket, options.MaxMessageBytes, revision);
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(_options.ConnectTimeoutSeconds));
-                await socket.ConnectAsync(new Uri(_options.Uri), timeout.Token).ConfigureAwait(false);
+                timeout.CancelAfter(TimeSpan.FromSeconds(options.ConnectTimeoutSeconds));
+                await socket.ConnectAsync(new Uri(options.Uri), timeout.Token).ConfigureAwait(false);
                 connection.StartReceiving();
-                await AuthenticateAsync(connection, timeout.Token).ConfigureAwait(false);
+                await AuthenticateAsync(connection, options, timeout.Token).ConfigureAwait(false);
                 _connection = connection;
-                _logger.LogInformation("Connected and authenticated to the TrueNAS JSON-RPC API at {Host}.", new Uri(_options.Uri).Host);
+                _logger.LogInformation("Connected and authenticated to the TrueNAS JSON-RPC API at {Host}.", new Uri(options.Uri).Host);
                 return connection;
+            }
+            catch (WebSocketException exception)
+            {
+                if (ReferenceEquals(_connection, connection))
+                {
+                    _connection = null;
+                }
+
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw new WebSocketException(BuildConnectionErrorMessage(options.Uri, exception), exception);
             }
             catch
             {
@@ -115,9 +126,18 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         }
     }
 
-    private void ConfigureTls(ClientWebSocketOptions socketOptions)
+    private static string BuildConnectionErrorMessage(string uriText, WebSocketException exception)
     {
-        if (_options.AllowInsecureCertificate)
+        var uri = new Uri(uriText);
+        var hint = uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            ? "Docker containers cannot resolve mDNS .local names unless the container maps them to the NAS host; use the NAS's LAN IP or a hostname that resolves inside the container."
+            : "Verify that the hostname resolves from inside the app container and the TrueNAS WebSocket API is reachable.";
+        return $"Unable to connect to TrueNAS at {uri.Scheme}://{uri.Host}:{uri.Port}{uri.AbsolutePath}: {exception.Message}. {hint} Update the connection under Access keys > TrueNAS connection.";
+    }
+
+    private void ConfigureTls(ClientWebSocketOptions socketOptions, TrueNasOptions options)
+    {
+        if (options.AllowInsecureCertificate)
         {
             _logger.LogWarning("TLS certificate validation is disabled for the TrueNAS connection. Use a trusted CA certificate in production.");
 #pragma warning disable CA5359 // Explicit opt-in for home-lab self-signed certificates; validation is on by default.
@@ -126,12 +146,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_options.CertificateAuthorityPath))
+        if (string.IsNullOrWhiteSpace(options.CertificateAuthorityPath))
         {
             return;
         }
 
-        var authority = X509Certificate2.CreateFromPem(File.ReadAllText(_options.CertificateAuthorityPath));
+        var authority = X509Certificate2.CreateFromPem(File.ReadAllText(options.CertificateAuthorityPath));
         socketOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
         {
             if (certificate is null || (errors & System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
@@ -148,13 +168,13 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         };
     }
 
-    private async Task AuthenticateAsync(Connection connection, CancellationToken cancellationToken)
+    private async Task AuthenticateAsync(Connection connection, TrueNasOptions options, CancellationToken cancellationToken)
     {
         var login = ToElement(new
         {
             mechanism = "API_KEY_PLAIN",
-            username = _options.Username,
-            api_key = _options.ApiKey,
+            username = options.Username,
+            api_key = options.ApiKey,
             login_options = new { user_info = false }
         });
 
@@ -164,6 +184,7 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                 connection,
                 "auth.login_ex",
                 new[] { login },
+                options,
                 cancellationToken).ConfigureAwait(false);
 
             var responseType = response.TryGetProperty("response_type", out var type)
@@ -178,11 +199,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         catch (TrueNasApiException exception) when (exception.Code == -32601)
         {
             _logger.LogInformation("TrueNAS does not expose auth.login_ex; using the legacy API-key login method.");
-            var key = ToElement(_options.ApiKey);
+            var key = ToElement(options.ApiKey);
             var response = await CallOnConnectionAsync(
                 connection,
                 "auth.login_with_api_key",
                 new[] { key },
+                options,
                 cancellationToken).ConfigureAwait(false);
 
             if (response.ValueKind != JsonValueKind.True)
@@ -192,10 +214,11 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         }
     }
 
-    private async Task<JsonElement> CallOnConnectionAsync(
+    private static async Task<JsonElement> CallOnConnectionAsync(
         Connection connection,
         string method,
         JsonElement[] parameters,
+        TrueNasOptions options,
         CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid().ToString("N");
@@ -231,12 +254,12 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
             }
 
             return await completion.Task
-                .WaitAsync(TimeSpan.FromSeconds(_options.RequestTimeoutSeconds), cancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(options.RequestTimeoutSeconds), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
-            throw new TimeoutException($"TrueNAS method '{method}' did not respond within {_options.RequestTimeoutSeconds} seconds.");
+            throw new TimeoutException($"TrueNAS method '{method}' did not respond within {options.RequestTimeoutSeconds} seconds.");
         }
         finally
         {
@@ -258,13 +281,16 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
         private Task? _receiveTask;
         private volatile bool _usable = true;
 
-        public Connection(ClientWebSocket socket, int maximumMessageBytes)
+        public Connection(ClientWebSocket socket, int maximumMessageBytes, long revision)
         {
             Socket = socket;
             _maximumMessageBytes = maximumMessageBytes;
+            Revision = revision;
         }
 
         public ClientWebSocket Socket { get; }
+
+        public long Revision { get; }
 
         public bool IsUsable => _usable && Socket.State == WebSocketState.Open;
 

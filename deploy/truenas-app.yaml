@@ -5,6 +5,12 @@
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
 # Mcp__PublicBaseUrl builds the clickable first-run setup URL printed in the container logs.
 # Change it if your NAS is reached by a different hostname or IP.
+# Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps them to the
+# Docker host gateway so the container can reach the TrueNAS WebSocket API on the NAS itself.
+# If the connection still fails, set the NAS's LAN IP in Access keys > TrueNAS connection.
+# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
+# (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
+# ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
 # For an optional Let's Encrypt certificate, forward public TCP port 80 to NAS port 8081
 # for HTTP-01 validation/renewal, and public TCP port 8443 to NAS port 8443 for HTTPS access.
 services:
@@ -14,14 +20,21 @@ services:
     ports:
       - "8443:8443"
       - "8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "https://+:8443;http://+:8081"
+      ASPNETCORE_URLS: "https://+:8443;http://+:8081;http://+:8082;http://+:8083"
       HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
       AllowedHosts: "*"
       Mcp__DataDirectory: "/data"
       Mcp__HttpPort: "8081"
       Mcp__HttpsPort: "8443"
+      Mcp__LocalMcpHttpPort: "8082"
+      Mcp__LocalAdminHttpPort: "8083"
       Mcp__PublicBaseUrl: "https://truenas.local:8443"
+    extra_hosts:
+      - "truenas.local:host-gateway"
+      - "host.docker.internal:host-gateway"
     volumes:
       - truenas-admin-mcp-data:/data
     read_only: true

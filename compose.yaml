@@ -6,11 +6,15 @@ services:
     restart: unless-stopped
     ports:
       - "${MCP_BIND_ADDRESS:-127.0.0.1}:8081:8081"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:8082:8082"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:8083:8083"
     environment:
-      ASPNETCORE_URLS: "http://+:8081"
+      ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
       AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
       Mcp__BearerToken: "${MCP_BEARER_TOKEN:?Set MCP_BEARER_TOKEN in .env}"
       Mcp__DataDirectory: "/data"
+      Mcp__LocalMcpHttpPort: "8082"
+      Mcp__LocalAdminHttpPort: "8083"
       Mcp__AllowInsecureWebCookies: "true"
       TrueNas__Uri: "${TRUENAS_URI:?Set TRUENAS_URI in .env}"
       TrueNas__Username: "${TRUENAS_USERNAME:?Set TRUENAS_USERNAME in .env}"

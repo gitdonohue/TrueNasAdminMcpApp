@@ -57,6 +57,35 @@ public sealed class OptionsValidationTests
         OptionsValidation.ValidateMcp(new McpOptions { BearerToken = string.Empty });
     }
 
+    [Fact]
+    public void Mcp_RejectsOutOfRangeLocalProxyPorts()
+    {
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 70000 }));
+
+        Assert.Contains("LocalMcpHttpPort", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mcp_RejectsDuplicateOrConflictingLocalProxyPorts()
+    {
+        Assert.Throws<OptionsValidationException>(() =>
+            OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 8083, LocalAdminHttpPort = 8083 }));
+
+        Assert.Throws<OptionsValidationException>(() =>
+            OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 8081 }));
+
+        Assert.Throws<OptionsValidationException>(() =>
+            OptionsValidation.ValidateMcp(new McpOptions { LocalAdminHttpPort = 8443 }));
+    }
+
+    [Fact]
+    public void Mcp_AllowsDisabledOrDistinctLocalProxyPorts()
+    {
+        OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 0, LocalAdminHttpPort = 0 });
+        OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 9082, LocalAdminHttpPort = 9083 });
+    }
+
     private static TrueNasOptions ValidOptions()
     {
         return new TrueNasOptions

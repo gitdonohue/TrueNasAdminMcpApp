@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.LetsEncrypt;
 using TrueNasAdminMcp.Security;
+using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Pages.Admin;
 
@@ -16,20 +17,24 @@ public sealed class KeysModel : PageModel
     private readonly IActivityLog _activity;
     private readonly IMcpAccessPolicy _accessPolicy;
     private readonly ILetsEncryptService _letsEncrypt;
+    private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly McpOptions _mcpOptions;
     private bool _preserveCertificateInput;
+    private bool _preserveTrueNasInput;
 
     public KeysModel(
         IApiKeyService apiKeys,
         IActivityLog activity,
         IMcpAccessPolicy accessPolicy,
         ILetsEncryptService letsEncrypt,
+        TrueNasOptionsProvider trueNasOptions,
         IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
         _activity = activity;
         _accessPolicy = accessPolicy;
         _letsEncrypt = letsEncrypt;
+        _trueNasOptions = trueNasOptions;
         _mcpOptions = mcpOptions.Value;
     }
 
@@ -56,6 +61,21 @@ public sealed class KeysModel : PageModel
     [BindProperty]
     public bool AgreeToLetsEncryptTerms { get; set; }
 
+    [BindProperty]
+    public string? TrueNasUri { get; set; }
+
+    [BindProperty]
+    public string? TrueNasUsername { get; set; }
+
+    [BindProperty]
+    public string? TrueNasApiKey { get; set; }
+
+    [BindProperty]
+    public bool TrueNasAllowInsecureCertificate { get; set; }
+
+    [BindProperty]
+    public bool TrueNasReadOnly { get; set; }
+
     public string? CreatedToken { get; private set; }
 
     public string? CreatedKeyName { get; private set; }
@@ -75,6 +95,8 @@ public sealed class KeysModel : PageModel
     public string McpHttpUrl { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = string.Empty;
+
+    public string LocalProxyPortSummary { get; private set; } = string.Empty;
 
     public LetsEncryptStatus CertificateStatus { get; private set; } = new(string.Empty, string.Empty, null, false, null, null, null, null, null, null, false);
 
@@ -238,6 +260,56 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnPostSaveTrueNasConnectionAsync()
+    {
+        var current = _trueNasOptions.Current;
+        var submittedUri = TrueNasUri;
+        var submittedUsername = TrueNasUsername;
+        var submittedApiKey = TrueNasApiKey;
+        try
+        {
+            var candidate = current.Clone();
+            candidate.Uri = submittedUri?.Trim() ?? string.Empty;
+            candidate.Username = submittedUsername?.Trim() ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(submittedApiKey))
+            {
+                candidate.ApiKey = submittedApiKey.Trim();
+            }
+
+            candidate.ApiKeyFile = string.Empty;
+            candidate.AllowInsecureCertificate = TrueNasAllowInsecureCertificate;
+            candidate.ReadOnly = TrueNasReadOnly;
+            OptionsValidation.ValidateTrueNas(candidate);
+
+            FirstRunSettings.Save(
+                _mcpOptions.DataDirectory,
+                new FirstRunSettings
+                {
+                    Uri = candidate.Uri,
+                    Username = candidate.Username,
+                    AllowInsecureCertificate = candidate.AllowInsecureCertificate,
+                    ReadOnly = candidate.ReadOnly
+                },
+                candidate.ApiKey);
+            _trueNasOptions.Update(candidate);
+            TrueNasApiKey = string.Empty;
+            StatusMessage = "TrueNAS connection settings saved. New MCP calls use the updated connection.";
+            await RecordAsync("Updated", $"Updated TrueNAS connection settings for {new Uri(candidate.Uri).Host}.").ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OptionsValidationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _preserveTrueNasInput = true;
+            TrueNasUri = submittedUri;
+            TrueNasUsername = submittedUsername;
+            TrueNasApiKey = string.Empty;
+            ErrorMessage = exception.Message;
+            await RecordAsync("Failed", "TrueNAS connection settings update failed.").ConfigureAwait(false);
+        }
+
+        LoadState();
+        return Page();
+    }
+
     public static string GetStatus(ApiKeyRecord key)
     {
         if (key.RevokedUtc.HasValue)
@@ -255,6 +327,18 @@ public sealed class KeysModel : PageModel
         AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
         Lockdown = _accessPolicy.Lockdown;
         CertificateStatus = _letsEncrypt.GetStatus();
+        var localProxyEndpoints = new List<string>();
+        if (_mcpOptions.LocalMcpHttpPort > 0)
+        {
+            localProxyEndpoints.Add($"MCP http://127.0.0.1:{_mcpOptions.LocalMcpHttpPort}/mcp");
+        }
+
+        if (_mcpOptions.LocalAdminHttpPort > 0)
+        {
+            localProxyEndpoints.Add($"admin http://127.0.0.1:{_mcpOptions.LocalAdminHttpPort}");
+        }
+
+        LocalProxyPortSummary = string.Join(" · ", localProxyEndpoints);
         if (!_preserveCertificateInput)
         {
             if (string.IsNullOrEmpty(CertificateDomain))
@@ -266,6 +350,16 @@ public sealed class KeysModel : PageModel
             {
                 CertificateEmail = CertificateStatus.Email;
             }
+        }
+
+        if (!_preserveTrueNasInput)
+        {
+            var trueNas = _trueNasOptions.Current;
+            TrueNasUri = trueNas.Uri;
+            TrueNasUsername = trueNas.Username;
+            TrueNasApiKey = string.Empty;
+            TrueNasAllowInsecureCertificate = trueNas.AllowInsecureCertificate;
+            TrueNasReadOnly = trueNas.ReadOnly;
         }
 
         var host = Request.Host.Host;
@@ -284,7 +378,8 @@ public sealed class KeysModel : PageModel
         }
         else
         {
-            var httpsHost = Request.IsHttps ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
+            var isLocalAdminProxy = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
+            var httpsHost = Request.IsHttps || isLocalAdminProxy ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
             McpHttpsUrl = $"https://{httpsHost}/mcp";
             McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
             AdminUrl = $"https://{httpsHost}/Admin/Keys";

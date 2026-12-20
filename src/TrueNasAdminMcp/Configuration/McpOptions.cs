@@ -18,5 +18,9 @@ public sealed class McpOptions
 
     public int HttpsPort { get; set; } = 8443;
 
+    public int LocalMcpHttpPort { get; set; } = 8082;
+
+    public int LocalAdminHttpPort { get; set; } = 8083;
+
     public string PublicBaseUrl { get; set; } = string.Empty;
 }
