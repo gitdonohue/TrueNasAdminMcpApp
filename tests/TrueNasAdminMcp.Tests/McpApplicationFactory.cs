@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Tests;
@@ -12,6 +13,8 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
     public const string BearerToken = "integration-test-token-0123456789abcdef";
 
     public FakeTrueNasClient TrueNas { get; } = new();
+
+    public FakeTrueNasAdminAuthenticator TrueNasAdminAuth { get; } = new();
 
     public virtual string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "truenas-admin-mcp-tests", Guid.NewGuid().ToString("N"));
 
@@ -46,6 +49,8 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<ITrueNasClient>();
             services.AddSingleton<ITrueNasClient>(TrueNas);
+            services.RemoveAll<ITrueNasAdminAuthenticator>();
+            services.AddSingleton<ITrueNasAdminAuthenticator>(TrueNasAdminAuth);
             ConfigureTestServices(services);
         });
     }

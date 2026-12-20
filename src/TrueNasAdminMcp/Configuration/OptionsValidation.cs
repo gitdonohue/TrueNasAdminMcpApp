@@ -8,6 +8,40 @@ public static class OptionsValidation
     public static void ValidateMcp(McpOptions options)
     {
         ResolveFileSecret(options.BearerToken, options.BearerTokenFile, "Mcp:BearerTokenFile", value => options.BearerToken = value);
+        ResolveFileSecret(options.AdminPassword, options.AdminPasswordFile, "Mcp:AdminPasswordFile", value => options.AdminPassword = value);
+
+        var hasAdminUsername = !string.IsNullOrWhiteSpace(options.AdminUsername);
+        var hasAdminPassword = !string.IsNullOrEmpty(options.AdminPassword);
+        if (hasAdminUsername != hasAdminPassword)
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Set both Mcp:AdminUsername and Mcp:AdminPassword (or Mcp:AdminPasswordFile), or leave both empty." });
+        }
+
+        if (hasAdminUsername)
+        {
+            var adminUsername = options.AdminUsername.Trim();
+            if (adminUsername.Length > 64 || adminUsername.Any(char.IsControl) || IsPlaceholder(adminUsername))
+            {
+                throw new OptionsValidationException(
+                    McpOptions.SectionName,
+                    typeof(McpOptions),
+                    new[] { "Mcp:AdminUsername must be a real username of at most 64 characters without control characters." });
+            }
+
+            if (string.IsNullOrWhiteSpace(options.AdminPassword) || options.AdminPassword.Length < 8 ||
+                options.AdminPassword.Length > 256 || IsPlaceholder(options.AdminPassword))
+            {
+                throw new OptionsValidationException(
+                    McpOptions.SectionName,
+                    typeof(McpOptions),
+                    new[] { "Mcp:AdminPassword (or Mcp:AdminPasswordFile) must be a real password between 8 and 256 characters." });
+            }
+
+            options.AdminUsername = adminUsername;
+        }
 
         if (options.ActivityRetention is < 100 or > 100_000)
         {
@@ -75,20 +109,15 @@ public static class OptionsValidation
         }
     }
 
-    public static void ValidateLetsEncrypt(LetsEncryptOptions options)
+    public static void ValidateNginx(NginxOptions options)
     {
-        var failures = new List<string>();
-        if (!Uri.TryCreate(options.DirectoryUri, UriKind.Absolute, out var directoryUri) ||
-            (directoryUri.Scheme != Uri.UriSchemeHttp && directoryUri.Scheme != Uri.UriSchemeHttps))
+        try
         {
-            failures.Add("LetsEncrypt:DirectoryUri must be an absolute http:// or https:// ACME directory URL.");
+            Nginx.NginxProxyManagerService.ValidateForwardHost(options.ForwardHost);
         }
-
-        ValidateRange(failures, options.RenewalDaysBeforeExpiry, 1, 90, "LetsEncrypt:RenewalDaysBeforeExpiry", 1, 90);
-        ValidateRange(failures, options.RenewalCheckHours, 1, 168, "LetsEncrypt:RenewalCheckHours", 1, 168);
-        if (failures.Count > 0)
+        catch (ArgumentException exception)
         {
-            throw new OptionsValidationException(LetsEncryptOptions.SectionName, typeof(LetsEncryptOptions), failures);
+            throw new OptionsValidationException(NginxOptions.SectionName, typeof(NginxOptions), new[] { $"Nginx:ForwardHost is invalid: {exception.Message}" });
         }
     }
 

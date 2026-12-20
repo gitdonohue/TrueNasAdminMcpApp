@@ -17,6 +17,8 @@ public sealed class FirstRunSetupInput
 
     public string ApiKey { get; set; } = string.Empty;
 
+    public int? AutoLockdownMinutes { get; set; } = McpAccessPolicy.DefaultAutoLockdownMinutes;
+
     public bool AllowInsecureCertificate { get; set; } = true;
 
     public bool ReadOnly { get; set; }
@@ -36,16 +38,19 @@ public sealed class FirstRunService : IFirstRunService
     private readonly McpOptions _mcpOptions;
     private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly IApiKeyService _apiKeys;
+    private readonly IMcpAccessPolicy? _accessPolicy;
     private readonly string _setupCodePath;
 
     public FirstRunService(
         IOptions<McpOptions> mcpOptions,
         TrueNasOptionsProvider trueNasOptions,
-        IApiKeyService apiKeys)
+        IApiKeyService apiKeys,
+        IMcpAccessPolicy? accessPolicy = null)
     {
         _mcpOptions = mcpOptions.Value;
         _trueNasOptions = trueNasOptions;
         _apiKeys = apiKeys;
+        _accessPolicy = accessPolicy;
         _setupCodePath = Path.Combine(_mcpOptions.DataDirectory, "setup.code");
         if (IsSetupRequired())
         {
@@ -61,7 +66,7 @@ public sealed class FirstRunService : IFirstRunService
             _apiKeys.GetKeys().Any(key => key.Role == ApiKeyRoles.Administrator && key.RevokedUtc is null &&
                 (!key.ExpiresUtc.HasValue || key.ExpiresUtc.Value > DateTimeOffset.UtcNow));
         var trueNasOptions = _trueNasOptions.Current;
-        var hasTrueNas = !string.IsNullOrWhiteSpace(trueNasOptions.Username) && !string.IsNullOrWhiteSpace(trueNasOptions.ApiKey);
+        var hasTrueNas = !string.IsNullOrWhiteSpace(trueNasOptions.ApiKey);
         return !hasAdministrator || !hasTrueNas;
     }
 
@@ -79,9 +84,16 @@ public sealed class FirstRunService : IFirstRunService
             throw new UnauthorizedAccessException("The one-time setup code is incorrect. Copy the current code from the app logs.");
         }
 
+        if (input.AutoLockdownMinutes is < McpAccessPolicy.MinAutoLockdownMinutes or > McpAccessPolicy.MaxAutoLockdownMinutes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(input),
+                "Auto-lockdown timer must be between 1 minute and 1 year, or Indefinitely.");
+        }
+
         var validatedOptions = _trueNasOptions.Current.Clone();
         validatedOptions.Uri = input.TrueNasUri.Trim();
-        validatedOptions.Username = input.Username.Trim();
+        validatedOptions.Username = string.IsNullOrWhiteSpace(input.Username) ? string.Empty : input.Username.Trim();
         validatedOptions.ApiKey = input.ApiKey.Trim();
         validatedOptions.ApiKeyFile = string.Empty;
         validatedOptions.AllowInsecureCertificate = input.AllowInsecureCertificate;
@@ -99,6 +111,10 @@ public sealed class FirstRunService : IFirstRunService
             },
             validatedOptions.ApiKey);
         _trueNasOptions.Update(validatedOptions);
+        if (_accessPolicy is not null)
+        {
+            await _accessPolicy.SetAutoLockdownAsync(input.AutoLockdownMinutes, cancellationToken).ConfigureAwait(false);
+        }
 
         var administrator = await _apiKeys.CreateAsync("Initial administrator", ApiKeyRoles.Administrator, null, cancellationToken).ConfigureAwait(false);
         if (File.Exists(_setupCodePath))

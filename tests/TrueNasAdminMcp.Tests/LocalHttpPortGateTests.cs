@@ -31,8 +31,9 @@ public sealed class LocalHttpPortGateTests
     [InlineData("/Admin/Login")]
     [InlineData("/Setup")]
     [InlineData("/css/admin.css")]
-    [InlineData("/.well-known/acme-challenge/token")]
     [InlineData("/mcp-extra")]
+    [InlineData("/mcp-admin")]
+    [InlineData("/mcp-admin/Admin/Keys")]
     public async Task LocalMcpPort_RejectsNonMcpPaths(string path)
     {
         var context = CreateContext(8082, path);
@@ -49,6 +50,9 @@ public sealed class LocalHttpPortGateTests
     [InlineData("/Admin/Login")]
     [InlineData("/admin")]
     [InlineData("/Admin/Logout")]
+    [InlineData("/mcp-admin")]
+    [InlineData("/mcp-admin/Admin/Keys")]
+    [InlineData("/mcp-admin/css/admin.css")]
     [InlineData("/Setup")]
     [InlineData("/css/admin.css")]
     [InlineData("/js/admin.js")]
@@ -80,7 +84,6 @@ public sealed class LocalHttpPortGateTests
     [Theory]
     [InlineData("/mcp")]
     [InlineData("/mcp/")]
-    [InlineData("/.well-known/acme-challenge/token")]
     [InlineData("/api/current")]
     [InlineData("/css-extra/file.css")]
     public async Task LocalAdminPort_RejectsMcpAndUnrelatedPaths(string path)
@@ -202,6 +205,10 @@ public sealed class LocalHttpPortGateTests
 
         public bool Lockdown => false;
 
+        public int? AutoLockdownMinutes => null;
+
+        public DateTimeOffset? AutoLockdownAtUtc => null;
+
         public Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default) =>
             Task.FromResult(new McpAccessSnapshot(enabled, AllowAnonymousMcp, Lockdown));
 
@@ -210,6 +217,15 @@ public sealed class LocalHttpPortGateTests
 
         public Task<McpAccessSnapshot> SetLockdownAsync(bool enabled, CancellationToken cancellationToken = default) =>
             Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, enabled));
+
+        public Task<McpAccessSnapshot> SetAutoLockdownAsync(int? minutes, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, minutes));
+
+        public Task<McpAccessSnapshot> ExtendAutoLockdownAsync(int minutes, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, AutoLockdownMinutes, AutoLockdownAtUtc?.AddMinutes(minutes)));
+
+        public Task<bool> EnforceAutoLockdownAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeFirstRunService : IFirstRunService

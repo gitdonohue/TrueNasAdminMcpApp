@@ -86,6 +86,16 @@ public sealed class OptionsValidationTests
         OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 9082, LocalAdminHttpPort = 9083 });
     }
 
+    [Fact]
+    public void Nginx_RejectsInvalidForwardHost()
+    {
+        Assert.Throws<OptionsValidationException>(() =>
+            OptionsValidation.ValidateNginx(new NginxOptions { ForwardHost = "bad host; value" }));
+
+        OptionsValidation.ValidateNginx(new NginxOptions { ForwardHost = "host.docker.internal" });
+        OptionsValidation.ValidateNginx(new NginxOptions { ForwardHost = "127.0.0.1" });
+    }
+
     private static TrueNasOptions ValidOptions()
     {
         return new TrueNasOptions
