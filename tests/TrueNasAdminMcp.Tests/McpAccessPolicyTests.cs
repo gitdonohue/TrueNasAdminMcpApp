@@ -17,6 +17,7 @@ public sealed class McpAccessPolicyTests
         {
             Assert.False(policy.AllowHttpMcp);
             Assert.False(policy.AllowAnonymousMcp);
+            Assert.False(policy.Lockdown);
 
             await policy.SetHttpAsync(true, TestContext.Current.CancellationToken);
             Assert.True(policy.AllowHttpMcp);
@@ -25,11 +26,15 @@ public sealed class McpAccessPolicyTests
             await policy.SetAnonymousAsync(true, TestContext.Current.CancellationToken);
             Assert.True(policy.AllowHttpMcp);
             Assert.True(policy.AllowAnonymousMcp);
+
+            await policy.SetLockdownAsync(true, TestContext.Current.CancellationToken);
+            Assert.True(policy.Lockdown);
         }
 
         using var reloaded = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance);
         Assert.True(reloaded.AllowHttpMcp);
         Assert.True(reloaded.AllowAnonymousMcp);
+        Assert.True(reloaded.Lockdown);
         Assert.True(File.Exists(Path.Combine(directory.Path, "mcp-access.json")));
     }
 }

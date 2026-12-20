@@ -39,8 +39,34 @@ public sealed class McpAccessIntegrationTests : IClassFixture<McpApplicationFact
         await AssertMcpClientCanListToolsAsync(_factory.CreateClient(), includeAuthorization: false, cancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, "invalid-token", cancellationToken));
 
+        await access.SetLockdownAsync(true, cancellationToken);
+        var lockdownResponse = await PostMcpWithBodyAsync(httpsClient, McpApplicationFactory.BearerToken, cancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, lockdownResponse.StatusCode);
+        Assert.Contains("Lift the lockdown", lockdownResponse.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/Admin/Keys", lockdownResponse.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostMcpAsync(httpClient, null, cancellationToken));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostMcpAsync(httpsClient, null, cancellationToken));
+
+        await access.SetLockdownAsync(false, cancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, "invalid-token", cancellationToken));
+
         await access.SetAnonymousAsync(false, cancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, null, cancellationToken));
+    }
+
+    private static async Task<(HttpStatusCode StatusCode, string Body)> PostMcpWithBodyAsync(HttpClient client, string? token, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        };
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        using var response = await client.SendAsync(request, cancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
     }
 
     private static async Task<HttpStatusCode> PostMcpAsync(HttpClient client, string? token, CancellationToken cancellationToken)

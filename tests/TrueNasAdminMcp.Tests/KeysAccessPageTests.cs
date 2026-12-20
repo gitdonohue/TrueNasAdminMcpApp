@@ -42,6 +42,15 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
         page = await PostToggleAsync(client, page, "SetAnonymousAccess", false, cancellationToken);
         Assert.Contains("Anonymous MCP access disabled", page, StringComparison.Ordinal);
         Assert.False(_factory.Services.GetRequiredService<IMcpAccessPolicy>().AllowAnonymousMcp);
+
+        page = await PostToggleAsync(client, page, "SetLockdown", true, cancellationToken);
+        Assert.Contains("MCP lockdown enabled", page, StringComparison.Ordinal);
+        Assert.Contains("MCP lockdown is active", page, StringComparison.Ordinal);
+        Assert.True(_factory.Services.GetRequiredService<IMcpAccessPolicy>().Lockdown);
+
+        page = await PostToggleAsync(client, page, "SetLockdown", false, cancellationToken);
+        Assert.Contains("MCP lockdown lifted", page, StringComparison.Ordinal);
+        Assert.False(_factory.Services.GetRequiredService<IMcpAccessPolicy>().Lockdown);
     }
 
     private static async Task<string> PostToggleAsync(HttpClient client, string page, string handler, bool enabled, CancellationToken cancellationToken)

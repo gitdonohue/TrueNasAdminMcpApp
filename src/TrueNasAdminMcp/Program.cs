@@ -151,10 +151,16 @@ if (mcpAccess.AllowAnonymousMcp)
     app.Logger.LogWarning("Anonymous MCP access is enabled. MCP clients can use tools without a bearer token.");
 }
 
+if (mcpAccess.Lockdown)
+{
+    app.Logger.LogWarning("MCP lockdown is active. All MCP calls will be rejected until the lockdown is lifted in the admin page.");
+}
+
 var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
-    app.Logger.LogWarning("First-run setup is required. Open /Setup and enter this one-time setup code: {SetupCode}", firstRun.SetupCode);
+    var setupUrl = SetupUrlBuilder.Build(app.Configuration, firstRun.SetupCode ?? string.Empty);
+    app.Logger.LogWarning("First-run setup is required. Open this URL in a browser: {SetupUrl}", setupUrl);
 }
 
 var trueNasOptions = app.Services.GetRequiredService<IOptions<TrueNasOptions>>().Value;

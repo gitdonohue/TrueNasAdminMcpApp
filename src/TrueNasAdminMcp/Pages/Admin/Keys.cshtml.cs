@@ -54,6 +54,8 @@ public sealed class KeysModel : PageModel
 
     public bool AllowAnonymousMcp { get; private set; }
 
+    public bool Lockdown { get; private set; }
+
     public string McpHttpsUrl { get; private set; } = string.Empty;
 
     public string McpHttpUrl { get; private set; } = string.Empty;
@@ -157,6 +159,24 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnPostSetLockdownAsync(bool enabled)
+    {
+        if (enabled == _accessPolicy.Lockdown)
+        {
+            StatusMessage = $"MCP lockdown is already {(enabled ? "active" : "lifted")}.";
+            LoadState();
+            return Page();
+        }
+
+        await _accessPolicy.SetLockdownAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
+        StatusMessage = enabled
+            ? "MCP lockdown enabled. All MCP calls now return HTTP 503 with instructions to lift the lockdown in this admin page."
+            : "MCP lockdown lifted. MCP access is available again under the configured transport and authentication rules.";
+        await RecordAsync("Updated", $"MCP lockdown {(enabled ? "enabled" : "lifted")}.").ConfigureAwait(false);
+        LoadState();
+        return Page();
+    }
+
     public static string GetStatus(ApiKeyRecord key)
     {
         if (key.RevokedUtc.HasValue)
@@ -172,6 +192,7 @@ public sealed class KeysModel : PageModel
         Keys = _apiKeys.GetKeys();
         AllowHttpMcp = _accessPolicy.AllowHttpMcp;
         AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
+        Lockdown = _accessPolicy.Lockdown;
 
         var host = Request.Host.Host;
         if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)

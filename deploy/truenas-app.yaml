@@ -3,6 +3,8 @@
 # Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
 # Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
+# Mcp__PublicBaseUrl builds the clickable first-run setup URL printed in the container logs.
+# Change it if your NAS is reached by a different hostname or IP.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
@@ -17,6 +19,7 @@ services:
       Mcp__DataDirectory: "/data"
       Mcp__HttpPort: "8081"
       Mcp__HttpsPort: "8443"
+      Mcp__PublicBaseUrl: "https://truenas.local:8443"
     volumes:
       - truenas-admin-mcp-data:/data
     read_only: true

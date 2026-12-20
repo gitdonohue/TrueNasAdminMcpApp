@@ -25,6 +25,10 @@
 {
     <div class="alert alert-success" role="status">@Model.StatusMessage</div>
 }
+@if (Model.Lockdown)
+{
+    <div class="alert alert-error" role="status"><strong>MCP lockdown is active.</strong> All MCP calls are rejected with HTTP 503 until you lift the lockdown in the MCP connection panel below.</div>
+}
 
 <section class="stats-grid" aria-label="Key summary">
     <article class="stat-card"><span>Active keys</span><strong>@Model.ActiveCount</strong><small>Ready for MCP access</small></article>
@@ -45,7 +49,7 @@
                     <input id="mcp-https-url" value="@Model.McpHttpsUrl" readonly aria-label="HTTPS MCP URL" />
                     <button type="button" class="button button-secondary" data-copy-target="mcp-https-url">Copy</button>
                 </div>
-                <small>@(Model.AllowAnonymousMcp ? "Authorization optional — anonymous MCP access is enabled." : "Send Authorization: Bearer <MCP client key> with each request.")</small>
+                <small>@(Model.Lockdown ? "Calls currently fail with HTTP 503 while lockdown is active." : Model.AllowAnonymousMcp ? "Authorization optional — anonymous MCP access is enabled." : "Send Authorization: Bearer <MCP client key> with each request.")</small>
             </div>
             <div class="endpoint-card">
                 <div class="endpoint-title"><span class="eyebrow">HTTP ENDPOINT</span><span class="status-badge @(Model.AllowHttpMcp ? "status-expired" : "status-revoked")">@(Model.AllowHttpMcp ? "Enabled · unencrypted" : "Disabled")</span></div>
@@ -58,6 +62,17 @@
         </div>
 
         <div class="access-options" aria-label="MCP access controls">
+            <div class="access-option access-option-lockdown @(Model.Lockdown ? "is-locked" : "")">
+                <div>
+                    <h3>MCP lockdown</h3>
+                    <p>Reject every MCP request, including valid-key and anonymous requests, with an HTTP 503 message directing clients to lift the lockdown in this admin page. The admin UI remains available.</p>
+                </div>
+                <span class="status-badge @(Model.Lockdown ? "status-revoked" : "status-active")">@(Model.Lockdown ? "Locked down" : "Unlocked")</span>
+                <form method="post" asp-page-handler="SetLockdown" data-confirm="@(Model.Lockdown ? "" : "Lock down all MCP access? Every MCP call will fail until you lift the lockdown here.")">
+                    <input type="hidden" name="enabled" value="@((!Model.Lockdown).ToString().ToLowerInvariant())" />
+                    <button class="button @(Model.Lockdown ? "button-primary" : "button-danger-small")" type="submit">@(Model.Lockdown ? "Lift lockdown" : "Lock down MCP")</button>
+                </form>
+            </div>
             <div class="access-option">
                 <div>
                     <h3>Non-HTTPS MCP access</h3>

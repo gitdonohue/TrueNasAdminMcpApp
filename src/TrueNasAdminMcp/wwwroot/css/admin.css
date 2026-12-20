@@ -85,6 +85,8 @@ code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
 .endpoint-card small { display: block; margin-top: 8px; color: var(--muted); font-size: 0.65rem; line-height: 1.45; }
 .access-options { display: grid; gap: 10px; }
 .access-option { display: flex; align-items: center; gap: 14px; padding: 13px 15px; border: 1px solid var(--border); border-radius: 8px; }
+.access-option-lockdown { border-color: rgba(255, 125, 137, 0.22); }
+.access-option-lockdown.is-locked { border-color: rgba(255, 125, 137, 0.45); background: var(--danger-soft); }
 .access-option > div:first-child { flex: 1; }
 .access-option h3 { margin-bottom: 3px; font-size: 0.8rem; }
 .access-option p { margin-bottom: 0; font-size: 0.67rem; line-height: 1.5; }

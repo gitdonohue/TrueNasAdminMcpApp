@@ -8,9 +8,9 @@
 
 1. Create a user-linked TrueNAS API key in the TrueNAS UI.
 2. Paste `truenas-app.yaml` unchanged into **Apps → Custom App → Install via YAML** and save/start the app.
-3. Open `https://TRUENAS_HOSTNAME.local:8443` or `https://NAS_IP:8443`, accept the self-signed certificate warning, and enter the one-time setup code printed in the app logs.
-4. Complete the wizard with the username and API key. The TrueNAS URI (`wss://HOST/api/current`) is prefilled from the browser address. Save the generated administrator token shown once.
-5. Open **Access keys** to copy the HTTPS/HTTP MCP URLs and optionally enable non-HTTPS MCP access or anonymous MCP access. Both options are off by default. If port 8081 is already used on the NAS, remove the `8081:8081` mapping (or map a different port) and update `Mcp__HttpPort` to the external port shown in the URL.
+3. Open the app logs and open the clickable setup URL with the one-time code as a `code` query parameter: `https://truenas.local:8443/Setup?code=setup-…`. Accept the self-signed certificate warning. The quick manifest sets `Mcp__PublicBaseUrl` to `https://truenas.local:8443`; change that value if your NAS uses another hostname or IP.
+4. Complete the wizard with the username and API key. The setup code and TrueNAS URI (`wss://HOST/api/current`) are prefilled. Save the generated administrator token shown once.
+5. Open **Access keys** to copy the HTTPS/HTTP MCP URLs and optionally enable non-HTTPS MCP access, anonymous MCP access, or the MCP lockdown. All three options are off by default. If port 8081 is already used on the NAS, remove the `8081:8081` mapping (or map a different port) and update `Mcp__HttpPort` to the external port shown in the URL.
 
 The quick manifest keeps configuration, hashed keys, and activity history in the `truenas-admin-mcp-data` Docker named volume managed under the TrueNAS Apps pool. To use a visible host dataset instead, create `/mnt/POOL/apps/truenas-admin-mcp/data` owned by UID `1000` with mode `700`, bind-mount it to `/data`, and remove the top-level named `volumes:` block. For production, use the hardened manifest with a trusted certificate and explicit host names.
 

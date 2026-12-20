@@ -19,7 +19,9 @@ public sealed class PlaintextRequestGateMiddleware
         {
             if (context.Request.Path.StartsWithSegments("/mcp"))
             {
-                if (!access.AllowHttpMcp)
+                // A lockdown takes precedence over the transport policy. Let it reach the
+                // authentication gate so the rejected call is recorded in activity history.
+                if (!access.Lockdown && !access.AllowHttpMcp)
                 {
                     await McpGateResponse.WriteJsonAsync(
                         context,
@@ -56,6 +58,12 @@ public sealed class McpAuthenticationGateMiddleware
             return;
         }
 
+        if (access.Lockdown)
+        {
+            await McpGateResponse.WriteLockdownAsync(context).ConfigureAwait(false);
+            return;
+        }
+
         var hasAuthorization = !string.IsNullOrWhiteSpace(context.Request.Headers.Authorization);
         if (hasAuthorization)
         {
@@ -81,6 +89,13 @@ public sealed class McpAuthenticationGateMiddleware
 
 internal static class McpGateResponse
 {
+    public const string LockdownMessage = "MCP access is locked down. Lift the lockdown in the TrueNAS Admin MCP admin page at /Admin/Keys before retrying.";
+
+    public static Task WriteLockdownAsync(HttpContext context)
+    {
+        return WriteJsonAsync(context, StatusCodes.Status503ServiceUnavailable, LockdownMessage);
+    }
+
     public static Task WriteUnauthorizedAsync(HttpContext context)
     {
         context.Response.Headers.WWWAuthenticate = "Bearer realm=\"truenas-admin-mcp\"";
