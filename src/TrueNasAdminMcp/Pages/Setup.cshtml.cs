@@ -27,16 +27,15 @@ public sealed class SetupModel : PageModel
     public string SetupCode { get; set; } = string.Empty;
 
     [BindProperty]
-    [Required]
-    public string TrueNasUri { get; set; } = "wss://localhost/api/current";
-
-    [BindProperty]
-    [Required]
-    public string Username { get; set; } = string.Empty;
+    public string TrueNasHost { get; set; } = string.Empty;
 
     [BindProperty]
     [Required]
     public string ApiKey { get; set; } = string.Empty;
+
+    [BindProperty]
+    [Range(McpAccessPolicy.MinAutoLockdownMinutes, McpAccessPolicy.MaxAutoLockdownMinutes)]
+    public int? AutoLockdownMinutes { get; set; } = McpAccessPolicy.DefaultAutoLockdownMinutes;
 
     [BindProperty]
     public bool AllowInsecureCertificate { get; set; } = true;
@@ -48,10 +47,15 @@ public sealed class SetupModel : PageModel
 
     public string? ErrorMessage { get; private set; }
 
+    public string AutoLockdownSummary { get; private set; } = string.Empty;
+
     public string AdminUrl { get; private set; } = "/Admin/Login";
 
     public bool IsSecureRequest =>
         HttpContext.Request.IsHttps || LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
+
+    public bool AdvancedExpanded =>
+        HasErrors(nameof(SetupCode)) || HasErrors(nameof(AutoLockdownMinutes));
 
     public IActionResult OnGet()
     {
@@ -60,11 +64,7 @@ public sealed class SetupModel : PageModel
             return RedirectToPage("/Admin/Login");
         }
 
-        var host = Request.Host.Host;
-        if (!string.IsNullOrWhiteSpace(host) && Uri.CheckHostName(host.Trim('[', ']')) != UriHostNameType.Unknown)
-        {
-            TrueNasUri = $"wss://{host}/api/current";
-        }
+        TrueNasHost = TrueNasEndpoint.FormatIpLiteral(Request.Host.Host) ?? string.Empty;
 
         if (Request.Query.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
         {
@@ -76,6 +76,11 @@ public sealed class SetupModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (!TrueNasEndpoint.TryBuildUri(TrueNasHost, out var trueNasUri, out var trueNasError))
+        {
+            ModelState.AddModelError(nameof(TrueNasHost), trueNasError!);
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -86,13 +91,18 @@ public sealed class SetupModel : PageModel
             var created = await _firstRun.CompleteAsync(new FirstRunSetupInput
             {
                 SetupCode = SetupCode,
-                TrueNasUri = TrueNasUri,
-                Username = Username,
+                TrueNasUri = trueNasUri,
                 ApiKey = ApiKey,
+                AutoLockdownMinutes = AutoLockdownMinutes,
                 AllowInsecureCertificate = AllowInsecureCertificate,
                 ReadOnly = ReadOnly
             }, HttpContext.RequestAborted);
             CreatedToken = created.Token;
+
+            AutoLockdownSummary = AutoLockdownMinutes is { } minutes
+                ? $"MCP will lock down automatically after {McpAccessPolicy.FormatDuration(minutes)} unlocked. You can change the timer under Access keys."
+                : "MCP will stay on indefinitely until you lock it down manually. You can change the timer under Access keys.";
+
             SetupCode = string.Empty;
             ApiKey = string.Empty;
             var requestIsSecure = HttpContext.Request.IsHttps ||
@@ -113,12 +123,17 @@ public sealed class SetupModel : PageModel
             }).ConfigureAwait(false);
             return Page();
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or OptionsValidationException)
+        catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or OptionsValidationException or IOException)
         {
             ErrorMessage = exception.Message;
             ApiKey = string.Empty;
             return Page();
         }
+    }
+
+    private bool HasErrors(string key)
+    {
+        return ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0;
     }
 
     private string BuildHttpsAdminUrl()
@@ -133,6 +148,6 @@ public sealed class SetupModel : PageModel
         var formatted = IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
             ? $"[{trimmed}]"
             : trimmed;
-        return $"https://{formatted}:{_mcpOptions.HttpsPort}/Admin/Login";
+        return $"https://{formatted}:{_mcpOptions.HttpsPort}{Request.PathBase}/Admin/Login";
     }
 }
