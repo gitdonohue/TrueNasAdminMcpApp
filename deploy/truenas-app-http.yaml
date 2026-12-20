@@ -5,9 +5,9 @@ services:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_URLS: "http://+:8081"
       AllowedHosts: "CHANGE_ME_PUBLIC_PROXY_DNS_NAME;localhost;127.0.0.1"
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
       Mcp__DataDirectory: "/data"

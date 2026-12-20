@@ -71,7 +71,7 @@ public sealed class FirstRunCertificateTests
         var plainHttp = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ASPNETCORE_URLS"] = "http://+:8080",
+                ["ASPNETCORE_URLS"] = "http://+:8081",
                 ["Mcp:DataDirectory"] = directory.Path
             })
             .Build();
