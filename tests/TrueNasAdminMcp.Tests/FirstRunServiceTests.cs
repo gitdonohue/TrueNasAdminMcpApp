@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
@@ -51,6 +52,59 @@ public sealed class FirstRunServiceTests
         var restarted = new FirstRunService(mcpOptions, new TrueNasOptionsProvider(restartedOptions), restartedKeys);
         Assert.False(restarted.IsSetupRequired());
         Assert.Null(restarted.SetupCode);
+    }
+
+    [Fact]
+    public async Task Setup_DefaultsAutoLockdownToOneHour()
+    {
+        using var directory = new TemporaryDirectory();
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var time = new ManualTimeProvider(start);
+        var mcpOptions = Options.Create(new McpOptions { DataDirectory = directory.Path });
+        var trueNasOptions = new TrueNasOptionsProvider(Options.Create(new TrueNasOptions()));
+        using var apiKeys = new ApiKeyService(mcpOptions);
+        using var policy = new McpAccessPolicy(mcpOptions, NullLogger<McpAccessPolicy>.Instance, time);
+        var firstRun = new FirstRunService(mcpOptions, trueNasOptions, apiKeys, accessPolicy: policy);
+
+        await firstRun.CompleteAsync(new FirstRunSetupInput
+        {
+            SetupCode = firstRun.SetupCode!,
+            TrueNasUri = "wss://nas.local/api/current",
+            Username = "admin",
+            ApiKey = "1-secret"
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(60, policy.AutoLockdownMinutes);
+        Assert.Equal(start.AddHours(1), policy.AutoLockdownAtUtc);
+        Assert.False(policy.Lockdown);
+    }
+
+    [Fact]
+    public async Task Setup_CanKeepMcpOnIndefinitely()
+    {
+        using var directory = new TemporaryDirectory();
+        var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var time = new ManualTimeProvider(start);
+        var mcpOptions = Options.Create(new McpOptions { DataDirectory = directory.Path });
+        var trueNasOptions = new TrueNasOptionsProvider(Options.Create(new TrueNasOptions()));
+        using var apiKeys = new ApiKeyService(mcpOptions);
+        using var policy = new McpAccessPolicy(mcpOptions, NullLogger<McpAccessPolicy>.Instance, time);
+        var firstRun = new FirstRunService(mcpOptions, trueNasOptions, apiKeys, accessPolicy: policy);
+
+        await firstRun.CompleteAsync(new FirstRunSetupInput
+        {
+            SetupCode = firstRun.SetupCode!,
+            TrueNasUri = "wss://nas.local/api/current",
+            Username = "admin",
+            ApiKey = "1-secret",
+            AutoLockdownMinutes = null
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Null(policy.AutoLockdownMinutes);
+        Assert.Null(policy.AutoLockdownAtUtc);
+        time.Advance(TimeSpan.FromDays(30));
+        Assert.False(await policy.EnforceAutoLockdownAsync(TestContext.Current.CancellationToken));
+        Assert.False(policy.Lockdown);
     }
 
     [Fact]

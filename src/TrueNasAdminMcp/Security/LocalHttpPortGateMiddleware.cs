@@ -41,6 +41,7 @@ public static class LocalHttpPortRouting
     public static bool IsAdminPath(PathString path)
     {
         return path.StartsWithSegments("/Admin") ||
+            path.StartsWithSegments("/mcp-admin") ||
             path.StartsWithSegments("/css") ||
             path.StartsWithSegments("/js") ||
             path.StartsWithSegments("/Setup") ||
@@ -90,7 +91,7 @@ public sealed class LocalHttpPortGateMiddleware
 
         if (path == "/")
         {
-            context.Response.Redirect("/Admin/Keys");
+            context.Response.Redirect($"{context.Request.PathBase}/Admin/Keys");
             return;
         }
 

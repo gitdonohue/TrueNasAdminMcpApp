@@ -19,7 +19,6 @@ services:
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
-      TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
       TrueNas__AllowInsecureTransport: "false"
       TrueNas__AllowInsecureCertificate: "false"
