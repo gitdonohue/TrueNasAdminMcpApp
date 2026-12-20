@@ -33,4 +33,6 @@ public sealed class TrueNasOptions
     public int MaxQueryResults { get; set; } = 200;
 
     public int MaxResultCharacters { get; set; } = 250_000;
+
+    public TrueNasOptions Clone() => (TrueNasOptions)MemberwiseClone();
 }

@@ -33,6 +33,34 @@ public sealed class JsonOutputTests
     }
 
     [Fact]
+    public void Format_RedactsTrueNasCredentialFieldsAndApiKeys()
+    {
+        var input = JsonElement.Parse("""
+            {
+              "attributes": {
+                "pass": "ftp-password",
+                "key": "swift-key",
+                "service_account_credentials": "{\"private_key\":\"google-key\"}",
+                "bindpw": "ldap-password"
+              },
+              "created": {
+                "id": 7,
+                "key": "7-raw-api-key"
+              }
+            }
+            """);
+
+        var result = JsonOutput.Format(input, new TrueNasOptions());
+
+        Assert.DoesNotContain("ftp-password", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("swift-key", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("google-key", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("ldap-password", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("7-raw-api-key", result, StringComparison.Ordinal);
+        Assert.Contains("\"id\": 7", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Format_TruncatesOversizedResults()
     {
         var input = JsonElement.Parse("{\"value\":\"" + new string('x', 3000) + "\"}");

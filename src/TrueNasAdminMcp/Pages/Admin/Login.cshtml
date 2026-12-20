@@ -1,0 +1,70 @@
+@page
+@model TrueNasAdminMcp.Pages.Admin.LoginModel
+@{
+    ViewData["Title"] = "Administrator sign in";
+}
+<main class="login-container">
+    <section class="login-brand-panel">
+        <div class="brand login-brand"><span class="brand-mark">TN</span><span><strong>TrueNAS</strong><small>Admin MCP</small></span></div>
+        <div>
+            <span class="eyebrow">TRUE NAS ADMINISTRATION</span>
+            <h1>Control access.<br />Keep visibility.</h1>
+            <p>Manage MCP credentials and review administrative activity from one protected interface.</p>
+        </div>
+        <div class="security-note"><span class="status-dot"></span> TrueNAS credentials are verified live and never stored. App recovery keys are never shown twice.</div>
+    </section>
+    <section class="login-form-panel">
+        <div class="login-stack">
+            <form method="post" class="login-card">
+                <span class="eyebrow">ADMINISTRATOR ACCESS</span>
+                <h2>Sign in with TrueNAS</h2>
+                <p class="muted">Use your TrueNAS system administrator username and password, or a TrueNAS API key below.</p>
+                @if (Model.Denied)
+                {
+                    <div class="alert alert-warning">Your session does not have administrator access.</div>
+                }
+                @if (Model.ErrorMessage is not null)
+                {
+                    <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+                }
+                <label for="Username">TrueNAS username</label>
+                <input asp-for="Username" autocomplete="username" spellcheck="false" placeholder="Enter your TrueNAS username" aria-label="TrueNAS username" autofocus />
+                <label for="Password">Password</label>
+                <div class="password-field">
+                    <input asp-for="Password" type="password" autocomplete="current-password" placeholder="Enter your TrueNAS password" aria-label="TrueNAS password" />
+                    <button type="button" class="input-action" data-toggle-password="Password" aria-label="Show password">Show</button>
+                </div>
+                <button class="button button-primary button-full" type="submit">Sign in with TrueNAS password</button>
+                <p class="form-footnote">Requires a TrueNAS account with full administrator privileges. Accounts with two-factor authentication can use a TrueNAS API key instead. Sessions expire after 8 hours of inactivity.</p>
+            </form>
+            <section class="login-card login-card-secondary" aria-labelledby="truenas-api-key-heading">
+                <h3 id="truenas-api-key-heading">Use a TrueNAS user API key</h3>
+                <p class="muted">Sign in with an API key belonging to a TrueNAS administrator account. Enter the key owner's username if this TrueNAS version needs it.</p>
+                <form method="post">
+                    <label asp-for="ApiKeyUsername">TrueNAS username (optional)</label>
+                    <input asp-for="ApiKeyUsername" autocomplete="username" spellcheck="false" placeholder="API key owner" aria-label="TrueNAS API key owner username" />
+                    <label asp-for="ApiKey">TrueNAS API key</label>
+                    <div class="password-field">
+                        <input asp-for="ApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Enter a TrueNAS user API key" aria-label="TrueNAS API key" />
+                        <button type="button" class="input-action" data-toggle-password="ApiKey" aria-label="Show API key">Show</button>
+                    </div>
+                    <button class="button button-secondary button-full" type="submit">Sign in with TrueNAS API key</button>
+                </form>
+                <p class="form-footnote">Use a key from TrueNAS Credentials &rarr; API Keys linked to a full administrator user.</p>
+            </section>
+            <section class="login-card login-card-secondary" aria-labelledby="bearer-key-heading">
+                <h3 id="bearer-key-heading">Use an app recovery key instead</h3>
+                <p class="muted">App administrator bearer keys and bootstrap tokens still work for recovery and automation when TrueNAS is unavailable.</p>
+                <form method="post">
+                    <label for="Token">App recovery key</label>
+                    <div class="password-field">
+                        <input asp-for="Token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your app bearer token" aria-label="App recovery key" />
+                        <button type="button" class="input-action" data-toggle-password="Token" aria-label="Show app recovery key">Show</button>
+                    </div>
+                    <button class="button button-secondary button-full" type="submit">Sign in with app recovery key</button>
+                </form>
+                <p class="form-footnote">This is an app-generated <code>tmcp_</code> key or bootstrap token, not a TrueNAS API key. Client-only keys cannot access this interface.</p>
+            </section>
+        </div>
+    </section>
+</main>

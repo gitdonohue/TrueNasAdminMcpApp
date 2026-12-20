@@ -1,23 +1,40 @@
-# TrueNAS SCALE: Apps > Discover Apps > Custom App > Install via YAML.
-# Replace every CHANGE_ME value before saving. AllowedHosts contains host names/IPs only, not URLs.
+# Zero-edit quick installation: Apps > Discover Apps > Custom App > Install via YAML.
+# Paste as-is. Configuration, API key, storage initialization, and setup code are handled in the app.
+# Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
+# Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
+# non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
+# Mcp__PublicBaseUrl builds the clickable first-run setup URL printed in the container logs.
+# Change it if your NAS is reached by a different hostname or IP.
+# Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps them to the
+# Docker host gateway so the container can reach the TrueNAS WebSocket API on the NAS itself.
+# If the connection still fails, set the NAS's LAN IP in Access keys > TrueNAS connection.
+# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
+# (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
+# ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "8443:8443"
+      - "8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "http://+:8080"
-      AllowedHosts: "CHANGE_ME_NAS_IP;CHANGE_ME_NAS_HOSTNAME;localhost;127.0.0.1"
-      Mcp__BearerToken: "CHANGE_ME_TO_AT_LEAST_32_RANDOM_CHARACTERS"
-      TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
-      TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
-      TrueNas__ApiKey: "CHANGE_ME_TRUENAS_API_KEY"
-      TrueNas__AllowInsecureTransport: "false"
-      TrueNas__AllowInsecureCertificate: "false"
-      TrueNas__ReadOnly: "false"
-      TrueNas__RequireConfirmationForWrites: "true"
-      TrueNas__RedactSecrets: "true"
+      ASPNETCORE_URLS: "https://+:8443;http://+:8081;http://+:8082;http://+:8083"
+      HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
+      AllowedHosts: "*"
+      Mcp__DataDirectory: "/data"
+      Mcp__HttpPort: "8081"
+      Mcp__HttpsPort: "8443"
+      Mcp__LocalMcpHttpPort: "8082"
+      Mcp__LocalAdminHttpPort: "8083"
+      Mcp__PublicBaseUrl: "https://truenas.local:8443"
+    extra_hosts:
+      - "truenas.local:host-gateway"
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - truenas-admin-mcp-data:/data
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777
@@ -25,3 +42,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  truenas-admin-mcp-data:
