@@ -31,7 +31,6 @@ public sealed class LocalHttpPortGateTests
     [InlineData("/Admin/Login")]
     [InlineData("/Setup")]
     [InlineData("/css/admin.css")]
-    [InlineData("/.well-known/acme-challenge/token")]
     [InlineData("/mcp-extra")]
     public async Task LocalMcpPort_RejectsNonMcpPaths(string path)
     {
@@ -80,7 +79,6 @@ public sealed class LocalHttpPortGateTests
     [Theory]
     [InlineData("/mcp")]
     [InlineData("/mcp/")]
-    [InlineData("/.well-known/acme-challenge/token")]
     [InlineData("/api/current")]
     [InlineData("/css-extra/file.css")]
     public async Task LocalAdminPort_RejectsMcpAndUnrelatedPaths(string path)

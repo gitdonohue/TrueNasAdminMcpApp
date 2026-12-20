@@ -11,8 +11,6 @@
 # Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
 # (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
 # ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
-# For an optional Let's Encrypt certificate, forward public TCP port 80 to NAS port 8081
-# for HTTP-01 validation/renewal, and public TCP port 8443 to NAS port 8443 for HTTPS access.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
