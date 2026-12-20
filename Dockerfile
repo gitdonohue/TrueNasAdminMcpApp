@@ -3,8 +3,8 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY global.json Directory.Build.props ./
-COPY src/TrueNasAdminMcp/TrueNasAdminMcp.csproj src/TrueNasAdminMcp/
-RUN dotnet restore src/TrueNasAdminMcp/TrueNasAdminMcp.csproj
+COPY src/TrueNasAdminMcp/TrueNasAdminMcp.csproj src/TrueNasAdminMcp/packages.lock.json src/TrueNasAdminMcp/
+RUN dotnet restore src/TrueNasAdminMcp/TrueNasAdminMcp.csproj --locked-mode
 
 COPY src/TrueNasAdminMcp/ src/TrueNasAdminMcp/
 RUN dotnet publish src/TrueNasAdminMcp/TrueNasAdminMcp.csproj \
@@ -23,14 +23,16 @@ LABEL org.opencontainers.image.title="TrueNAS Admin MCP" \
 WORKDIR /app
 COPY --from=build --chown=1000:1000 /app/publish .
 COPY LICENSE /licenses/LICENSE
+RUN mkdir -p /data && chown 1000:1000 /data
 
-ENV ASPNETCORE_URLS=http://+:8080 \
+ENV ASPNETCORE_URLS=http://+:8081 \
+    Mcp__DataDirectory=/data \
     DOTNET_EnableDiagnostics=0 \
     DOTNET_CLI_HOME=/tmp \
     HOME=/tmp
 
 USER 1000:1000
-EXPOSE 8080 8443
+EXPOSE 8081 8082 8083 8443
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD ["dotnet", "TrueNasAdminMcp.dll", "--health-check"]

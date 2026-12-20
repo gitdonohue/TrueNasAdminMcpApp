@@ -6,7 +6,7 @@ public static class HealthCheckCommand
 {
     public static async Task<int> RunAsync(string? url, CancellationToken cancellationToken = default)
     {
-        var endpoint = url ?? Environment.GetEnvironmentVariable("HEALTHCHECK_URL") ?? "http://127.0.0.1:8080/health/live";
+        var endpoint = url ?? Environment.GetEnvironmentVariable("HEALTHCHECK_URL") ?? "http://127.0.0.1:8081/health/live";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
             !uri.IsLoopback)

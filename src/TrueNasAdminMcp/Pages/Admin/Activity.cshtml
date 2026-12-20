@@ -1,0 +1,72 @@
+@page
+@model TrueNasAdminMcp.Pages.Admin.ActivityModel
+@{
+    ViewData["Title"] = "Activity";
+    ViewData["Section"] = "Activity";
+    if (Model.AutoRefresh)
+    {
+        <meta http-equiv="refresh" content="30" />
+    }
+}
+<div class="page-header">
+    <div><span class="eyebrow">AUDIT TRAIL</span><h1>Activity monitoring</h1><p>Review MCP calls, key usage, authentication, and administrative changes.</p></div>
+    <form method="get" class="refresh-control"><input type="hidden" asp-for="Search" /><input type="hidden" asp-for="Category" /><label><input asp-for="AutoRefresh" data-auto-submit /> Refresh every 30s</label><noscript><button class="button button-ghost" type="submit">Apply</button></noscript></form>
+</div>
+
+<section class="stats-grid" aria-label="Activity summary">
+    <article class="stat-card"><span>Events today</span><strong>@Model.TodayCount</strong><small>Across monitored activity</small></article>
+    <article class="stat-card"><span>Rejected today</span><strong>@Model.RejectedCount</strong><small>HTTP 4xx and 5xx responses</small></article>
+    <article class="stat-card"><span>Keys seen (24h)</span><strong>@Model.ActiveClientCount</strong><small>Distinct authenticated keys</small></article>
+</section>
+
+<section class="panel activity-panel">
+    <div class="activity-toolbar">
+        <div><h2>Recent events</h2><p>Latest @Model.Events.Count events · timestamps in UTC · arguments and results are not recorded.</p></div>
+        <form method="get" class="filters">
+            <input asp-for="Search" placeholder="Search key, method, tool, or IP" aria-label="Search activity" />
+            <select asp-for="Category" aria-label="Activity category">
+                <option value="All">All categories</option>
+                <option value="MCP">MCP requests</option>
+                <option value="WebAdmin">Web sign-ins</option>
+                <option value="KeyManagement">Key management</option>
+            </select>
+            <input type="hidden" asp-for="AutoRefresh" />
+            <button class="button button-secondary" type="submit">Filter</button>
+            <a class="button button-ghost" asp-page="/Admin/Activity">Clear</a>
+        </form>
+    </div>
+    @if (Model.Events.Count == 0)
+    {
+        <div class="empty-state"><span aria-hidden="true">⌁</span><h3>No matching activity</h3><p>Activity appears after MCP requests, sign-ins, or key-management operations.</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="activity-table">
+                <thead><tr><th>Time (UTC)</th><th>Category</th><th>Key / source</th><th>Operation</th><th>Duration</th><th>Result</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Events)
+                {
+                    <tr>
+                        <td class="nowrap"><strong>@item.TimestampUtc.ToString("HH:mm:ss")</strong><small>@item.TimestampUtc.ToString("yyyy-MM-dd")</small></td>
+                        <td><span class="category-badge">@item.Category</span></td>
+                        <td><strong>@item.ApiKeyName</strong><small>@item.RemoteAddress</small></td>
+                        <td><strong>@(string.IsNullOrEmpty(item.ToolName) ? item.McpMethod : item.ToolName)</strong>
+                            @if (!string.IsNullOrEmpty(item.TargetMethod))
+                            {
+                                <code class="target-method">@item.TargetMethod</code>
+                            }
+                            else if (!string.IsNullOrEmpty(item.ToolName) && !string.IsNullOrEmpty(item.McpMethod))
+                            {
+                                <small>@item.McpMethod</small>
+                            }
+                        </td>
+                        <td>@(item.DurationMs > 0 ? $"{item.DurationMs:N0} ms" : "—")</td>
+                        <td><span class="status-badge @(item.HttpStatus >= 400 ? "status-revoked" : "status-active")">@item.Outcome</span><small>@(item.HttpStatus > 0 ? $"HTTP {item.HttpStatus}" : "")</small></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using TrueNasAdminMcp.Configuration;
@@ -15,15 +14,17 @@ public sealed class TrueNasTools
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private readonly ITrueNasClient _client;
-    private readonly TrueNasOptions _options;
+    private readonly TrueNasOptionsProvider _optionsProvider;
     private readonly ILogger<TrueNasTools> _logger;
 
-    public TrueNasTools(ITrueNasClient client, IOptions<TrueNasOptions> options, ILogger<TrueNasTools> logger)
+    public TrueNasTools(ITrueNasClient client, TrueNasOptionsProvider options, ILogger<TrueNasTools> logger)
     {
         _client = client;
-        _options = options.Value;
+        _optionsProvider = options;
         _logger = logger;
     }
+
+    private TrueNasOptions Options => _optionsProvider.Current;
 
     [McpServerTool(Name = "truenas_system_overview")]
     [Description("Gets a read-only overview of this TrueNAS server: system information, readiness, active alerts, and update status. Start here when assessing the machine.")]
@@ -36,7 +37,7 @@ public sealed class TrueNasTools
             ["alerts"] = await ExecuteAsync("alert.list", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false),
             ["updates"] = await ExecuteAsync("update.status", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false)
         };
-        return JsonOutput.Format(ToElement(overview), _options);
+        return JsonOutput.Format(ToElement(overview), Options);
     }
 
     [McpServerTool(Name = "truenas_list_methods")]
@@ -54,7 +55,7 @@ public sealed class TrueNasTools
         var methods = await ExecuteAsync("core.get_methods", Array.Empty<JsonElement>(), true, cancellationToken).ConfigureAwait(false);
         if (methods.ValueKind != JsonValueKind.Object)
         {
-            return JsonOutput.Format(methods, _options);
+            return JsonOutput.Format(methods, Options);
         }
 
         var items = methods.EnumerateObject()
@@ -70,7 +71,7 @@ public sealed class TrueNasTools
             .Take(limit)
             .ToArray();
 
-        return JsonOutput.Format(ToElement(new { count = items.Length, methods = items }), _options);
+        return JsonOutput.Format(ToElement(new { count = items.Length, methods = items }), Options);
     }
 
     [McpServerTool(Name = "truenas_query")]
@@ -94,7 +95,7 @@ public sealed class TrueNasTools
     }
 
     [McpServerTool(Name = "truenas_call")]
-    [Description("Calls any public TrueNAS JSON-RPC API method for full administration. parametersJson must be an array of positional arguments. Read methods need no confirmation. Set confirmed=true for a write ONLY after the user explicitly approves that exact operation and parameters. Job methods may return a job ID; use truenas_list_jobs to inspect progress. Authentication login/logout methods are blocked.")]
+    [Description("Calls a public TrueNAS JSON-RPC API method for administration. parametersJson must be an array of positional arguments. Read methods need no confirmation. Set confirmed=true for a write ONLY after the user explicitly approves that exact operation and parameters. Job methods may return a job ID; use truenas_list_jobs to inspect progress. Use truenas_query for *.query methods. Authentication session, one-time secret generation, and HTTP file-transfer methods are blocked.")]
     public Task<string> Call(
         [Description("The exact public method discovered with truenas_list_methods, for example 'pool.dataset.create'.")] string method,
         [Description("JSON array of positional arguments matching the TrueNAS API schema, for example [{\"name\":\"tank/data\",\"type\":\"FILESYSTEM\"}]. Use [] for no arguments.")] string parametersJson = "[]",
@@ -102,10 +103,26 @@ public sealed class TrueNasTools
         CancellationToken cancellationToken = default)
     {
         TrueNasMethod.Validate(method);
+        if (method.EndsWith(".query", StringComparison.Ordinal))
+        {
+            throw new McpException("Use truenas_query for '.query' methods so filters and result limits are enforced.");
+        }
+
         if (method.StartsWith("auth.login", StringComparison.Ordinal) ||
             method is "auth.logout" or "auth.terminate_session" or "auth.terminate_other_sessions")
         {
             throw new McpException("Authentication session methods are blocked because they would interfere with the server's TrueNAS connection.");
+        }
+
+        if (method is "auth.generate_token" or "auth.generate_onetime_password")
+        {
+            throw new McpException("One-time secret-generating methods are blocked because their bare secret results cannot be redacted safely. Use the TrueNAS UI for this operation.");
+        }
+
+        if (method is "core.download" or "core.job_download_logs" or "config.upload" or "filesystem.put" or
+            "support.attach_ticket" or "update.file" or "update.manual" or "audit.download_report" or "vm.log_file_download")
+        {
+            throw new McpException($"Method '{method}' requires the TrueNAS HTTP upload/download flow and is not supported by this JSON-RPC-only MCP server. No job was started.");
         }
 
         var parameters = ParseArray(parametersJson, "parametersJson").EnumerateArray()
@@ -200,7 +217,7 @@ public sealed class TrueNasTools
         var serviceName = ToElement(service);
         var options = ToElement(new { silent = false });
         var result = await ExecuteAsync("service.control", new[] { operation, serviceName, options }, confirmed, cancellationToken).ConfigureAwait(false);
-        return JsonOutput.Format(result, _options);
+        return JsonOutput.Format(result, Options);
     }
 
     [McpServerTool(Name = "truenas_control_app")]
@@ -235,7 +252,7 @@ public sealed class TrueNasTools
         CancellationToken cancellationToken)
     {
         var result = await ExecuteAsync(method, parameters, confirmed, cancellationToken).ConfigureAwait(false);
-        return JsonOutput.Format(result, _options);
+        return JsonOutput.Format(result, Options);
     }
 
     private async Task<JsonElement> ExecuteAsync(
@@ -268,12 +285,12 @@ public sealed class TrueNasTools
 
     private void EnsureWriteAllowed(bool confirmed)
     {
-        if (_options.ReadOnly)
+        if (Options.ReadOnly)
         {
             throw new McpException("This server is configured as read-only. Set TrueNas:ReadOnly=false to permit state-changing methods.");
         }
 
-        if (_options.RequireConfirmationForWrites && !confirmed)
+        if (Options.RequireConfirmationForWrites && !confirmed)
         {
             throw new McpException("Write confirmation required. Explain the exact operation and impact to the user, obtain explicit approval, then repeat the call with confirmed=true.");
         }
@@ -295,9 +312,9 @@ public sealed class TrueNasTools
         if (options["limit"] is null ||
             !int.TryParse(options["limit"]!.ToJsonString(), out var limit) ||
             limit <= 0 ||
-            limit > _options.MaxQueryResults)
+            limit > Options.MaxQueryResults)
         {
-            options["limit"] = _options.MaxQueryResults;
+            options["limit"] = Options.MaxQueryResults;
         }
     }
 

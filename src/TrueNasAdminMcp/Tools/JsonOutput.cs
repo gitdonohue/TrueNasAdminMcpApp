@@ -80,6 +80,8 @@ public static class JsonOutput
             normalized.Contains("ACCESSTOKEN", StringComparison.Ordinal) ||
             normalized.Contains("REFRESHTOKEN", StringComparison.Ordinal) ||
             normalized.Contains("AUTHTOKEN", StringComparison.Ordinal) ||
-            normalized is "TOKEN" or "UNIXHASH" or "SMBHASH" or "ENCRYPTIONKEY" or "RECOVERYKEY" or "PRIVATE" or "KEYMATERIAL";
+            normalized.Contains("SERVICEACCOUNTCREDENTIALS", StringComparison.Ordinal) ||
+            normalized is "TOKEN" or "UNIXHASH" or "SMBHASH" or "ENCRYPTIONKEY" or "RECOVERYKEY" or "PRIVATE" or "KEYMATERIAL" or
+                "PASS" or "KEY" or "BINDPW" or "SECRETKEY" or "ACCESSKEY" or "SESSIONKEY" or "ENCRYPTIONPASSWORD";
     }
 }
