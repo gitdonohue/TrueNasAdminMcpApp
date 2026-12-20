@@ -36,7 +36,6 @@ public sealed class FirstRunHttpSetupTests : IClassFixture<FirstRunHttpApplicati
         {
             ["SetupCode"] = setupCode,
             ["TrueNasUri"] = "wss://truenas.local/api/current",
-            ["Username"] = "admin",
             ["ApiKey"] = "1-first-run-secret",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",

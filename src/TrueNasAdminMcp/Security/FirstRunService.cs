@@ -17,10 +17,6 @@ public sealed class FirstRunSetupInput
 
     public string ApiKey { get; set; } = string.Empty;
 
-    public string? AdminUsername { get; set; }
-
-    public string? AdminPassword { get; set; }
-
     public int? AutoLockdownMinutes { get; set; } = McpAccessPolicy.DefaultAutoLockdownMinutes;
 
     public bool AllowInsecureCertificate { get; set; } = true;
@@ -42,7 +38,6 @@ public sealed class FirstRunService : IFirstRunService
     private readonly McpOptions _mcpOptions;
     private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly IApiKeyService _apiKeys;
-    private readonly IAdminCredentialService? _adminCredentials;
     private readonly IMcpAccessPolicy? _accessPolicy;
     private readonly string _setupCodePath;
 
@@ -50,13 +45,11 @@ public sealed class FirstRunService : IFirstRunService
         IOptions<McpOptions> mcpOptions,
         TrueNasOptionsProvider trueNasOptions,
         IApiKeyService apiKeys,
-        IAdminCredentialService? adminCredentials = null,
         IMcpAccessPolicy? accessPolicy = null)
     {
         _mcpOptions = mcpOptions.Value;
         _trueNasOptions = trueNasOptions;
         _apiKeys = apiKeys;
-        _adminCredentials = adminCredentials;
         _accessPolicy = accessPolicy;
         _setupCodePath = Path.Combine(_mcpOptions.DataDirectory, "setup.code");
         if (IsSetupRequired())
@@ -70,11 +63,10 @@ public sealed class FirstRunService : IFirstRunService
     public bool IsSetupRequired()
     {
         var hasAdministrator = Encoding.UTF8.GetByteCount(_mcpOptions.BearerToken) >= 32 ||
-            _adminCredentials?.IsPasswordSignInEnabled == true ||
             _apiKeys.GetKeys().Any(key => key.Role == ApiKeyRoles.Administrator && key.RevokedUtc is null &&
                 (!key.ExpiresUtc.HasValue || key.ExpiresUtc.Value > DateTimeOffset.UtcNow));
         var trueNasOptions = _trueNasOptions.Current;
-        var hasTrueNas = !string.IsNullOrWhiteSpace(trueNasOptions.Username) && !string.IsNullOrWhiteSpace(trueNasOptions.ApiKey);
+        var hasTrueNas = !string.IsNullOrWhiteSpace(trueNasOptions.ApiKey);
         return !hasAdministrator || !hasTrueNas;
     }
 
@@ -92,9 +84,6 @@ public sealed class FirstRunService : IFirstRunService
             throw new UnauthorizedAccessException("The one-time setup code is incorrect. Copy the current code from the app logs.");
         }
 
-        var adminUsername = input.AdminUsername?.Trim() ?? string.Empty;
-        var adminPassword = input.AdminPassword ?? string.Empty;
-        var configureLocalAdmin = adminUsername.Length > 0 || adminPassword.Length > 0;
         if (input.AutoLockdownMinutes is < McpAccessPolicy.MinAutoLockdownMinutes or > McpAccessPolicy.MaxAutoLockdownMinutes)
         {
             throw new ArgumentOutOfRangeException(
@@ -102,36 +91,14 @@ public sealed class FirstRunService : IFirstRunService
                 "Auto-lockdown timer must be between 1 minute and 1 year, or Indefinitely.");
         }
 
-        if (configureLocalAdmin)
-        {
-            if (_adminCredentials is null)
-            {
-                throw new InvalidOperationException("Local administrator password sign-in is unavailable.");
-            }
-
-            if (_adminCredentials.IsManagedByConfiguration)
-            {
-                throw new InvalidOperationException(
-                    "Local administrator credentials are managed by configuration. Leave the local administrator fields empty during setup.");
-            }
-
-            AdminCredentialService.ValidateUsername(adminUsername);
-            AdminCredentialService.ValidatePassword(adminPassword);
-        }
-
         var validatedOptions = _trueNasOptions.Current.Clone();
         validatedOptions.Uri = input.TrueNasUri.Trim();
-        validatedOptions.Username = input.Username.Trim();
+        validatedOptions.Username = string.IsNullOrWhiteSpace(input.Username) ? string.Empty : input.Username.Trim();
         validatedOptions.ApiKey = input.ApiKey.Trim();
         validatedOptions.ApiKeyFile = string.Empty;
         validatedOptions.AllowInsecureCertificate = input.AllowInsecureCertificate;
         validatedOptions.ReadOnly = input.ReadOnly;
         OptionsValidation.ValidateTrueNas(validatedOptions);
-
-        if (configureLocalAdmin)
-        {
-            await _adminCredentials!.SetAsync(adminUsername, adminPassword, cancellationToken).ConfigureAwait(false);
-        }
 
         FirstRunSettings.Save(
             _mcpOptions.DataDirectory,

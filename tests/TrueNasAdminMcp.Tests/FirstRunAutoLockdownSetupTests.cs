@@ -33,7 +33,6 @@ public sealed class FirstRunAutoLockdownSetupTests : IClassFixture<FirstRunIndef
         {
             ["SetupCode"] = setupCode,
             ["TrueNasUri"] = "wss://nas.local/api/current",
-            ["Username"] = "admin",
             ["ApiKey"] = "1-first-run-secret",
             ["AutoLockdownMinutes"] = string.Empty,
             ["AllowInsecureCertificate"] = "true",
