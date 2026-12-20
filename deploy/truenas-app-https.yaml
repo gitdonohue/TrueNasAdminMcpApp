@@ -12,6 +12,7 @@ services:
       HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
       AllowedHosts: "CHANGE_ME_DNS_NAME;CHANGE_ME_NAS_IP;localhost;127.0.0.1"
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
+      Mcp__DataDirectory: "/data"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
       TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
@@ -23,6 +24,7 @@ services:
     volumes:
       - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/tls:/tls:ro
       - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/secrets:/run/secrets:ro
+      - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/data:/data:rw
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777

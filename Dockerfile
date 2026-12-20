@@ -23,8 +23,10 @@ LABEL org.opencontainers.image.title="TrueNAS Admin MCP" \
 WORKDIR /app
 COPY --from=build --chown=1000:1000 /app/publish .
 COPY LICENSE /licenses/LICENSE
+RUN mkdir -p /data && chown 1000:1000 /data
 
 ENV ASPNETCORE_URLS=http://+:8080 \
+    Mcp__DataDirectory=/data \
     DOTNET_EnableDiagnostics=0 \
     DOTNET_CLI_HOME=/tmp \
     HOME=/tmp

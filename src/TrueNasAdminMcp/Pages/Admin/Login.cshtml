@@ -1,0 +1,38 @@
+@page
+@model TrueNasAdminMcp.Pages.Admin.LoginModel
+@{
+    ViewData["Title"] = "Administrator sign in";
+}
+<main class="login-container">
+    <section class="login-brand-panel">
+        <div class="brand login-brand"><span class="brand-mark">TN</span><span><strong>TrueNAS</strong><small>Admin MCP</small></span></div>
+        <div>
+            <span class="eyebrow">REMOTE ADMINISTRATION</span>
+            <h1>Control access.<br />Keep visibility.</h1>
+            <p>Manage MCP credentials and review administrative activity from one protected interface.</p>
+        </div>
+        <div class="security-note"><span class="status-dot"></span> Keys are hashed. Tokens are never shown twice.</div>
+    </section>
+    <section class="login-form-panel">
+        <form method="post" class="login-card">
+            <span class="eyebrow">ADMINISTRATOR ACCESS</span>
+            <h2>Welcome back</h2>
+            <p class="muted">Enter an administrator bearer key to continue.</p>
+            @if (Model.Denied)
+            {
+                <div class="alert alert-warning">Your session does not have administrator access.</div>
+            }
+            @if (Model.ErrorMessage is not null)
+            {
+                <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+            }
+            <label for="Token">Bearer key</label>
+            <div class="password-field">
+                <input asp-for="Token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your bearer token" aria-label="Bearer key" autofocus />
+                <button type="button" class="input-action" data-toggle-password="Token" aria-label="Show bearer key">Show</button>
+            </div>
+            <button class="button button-primary button-full" type="submit">Sign in to administration</button>
+            <p class="form-footnote">Client-only keys work with MCP but cannot access this interface.</p>
+        </form>
+    </section>
+</main>

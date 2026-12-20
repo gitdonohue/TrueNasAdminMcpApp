@@ -13,6 +13,7 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 
 - Stateless Streamable HTTP transport using the official MCP C# SDK.
 - Separate secrets for MCP client authentication and the upstream TrueNAS connection.
+- Administrator web UI for hashed, expiring, revocable MCP keys and persistent activity monitoring.
 - Persistent, multiplexed TrueNAS WebSocket connection with timeouts and automatic reconnection on the next call after a disconnect.
 - Read-only discovery/query tools plus unrestricted public TrueNAS API calls for full administration.
 - Write confirmation and optional server-enforced read-only mode.
@@ -89,9 +90,29 @@ Configuration varies by client. The common remote-server shape is:
 
 This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client.
 
+## Web key management and activity monitoring
+
+Open `https://DNS_NAME:8443/Admin/Keys` and sign in with an **administrator** bearer key. The original `Mcp__BearerToken`/`Mcp__BearerTokenFile` value is the bootstrap administrator and remains available for recovery. Client-only keys can call MCP but cannot sign into the web interface.
+
+The **Keys** view can:
+
+- Generate cryptographically random `tmcp_` tokens for MCP clients or administrators.
+- Set optional expiration from 1 to 3650 days and revoke managed keys immediately.
+- Show each new token once; only its SHA-256 hash and prefix are persisted.
+- Display creation, expiration, last-use, role, and status metadata.
+
+The **Activity** view provides searchable, filterable history for MCP requests, administrator sign-ins, and key-management operations, with optional 30-second refresh. It records timestamps, key identity, source IP, MCP/tool/target method, HTTP result, and duration. Request arguments, results, bearer tokens, and TrueNAS secrets are not recorded. Revoking an administrator key also invalidates its existing web sessions; rotating the bootstrap key invalidates bootstrap web sessions.
+
+Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied containers):
+
+- `keys.json` — managed key hashes and metadata; protect and back up this file.
+- `activity.jsonl` — bounded activity history, compacted periodically to the configured retention.
+
+The supplied manifests mount a persistent host dataset at `/data`, writable only by container UID `1000`. Do not make this directory publicly readable or writable. The default history limit is 5000 events.
+
 ### HTTP only behind a local TLS reverse proxy
 
-If a reverse proxy on the same NAS terminates TLS, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml). Its container port is bound **only to `127.0.0.1`** and is not reachable from the LAN. Configure the proxy to preserve the `Authorization` and `Host` headers and support long-lived streaming responses without buffering. Do not republish port 8080 on another interface: the bearer token and administrative traffic would otherwise cross the network unencrypted.
+If a reverse proxy on the same NAS terminates TLS, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml). Its container port is bound **only to `127.0.0.1`** and is not reachable from the LAN. Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. Forwarding headers are trusted only from loopback proxies. Do not republish port 8080 on another interface: the bearer token and administrative traffic would otherwise cross the network unencrypted.
 
 A local health probe accepts the container's own HTTPS certificate because it only connects to loopback. This does not relax TrueNAS or remote client certificate validation.
 
@@ -150,6 +171,9 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | --- | --- | --- |
 | `Mcp__BearerToken` | none | Required MCP bearer token; at least 32 UTF-8 bytes |
 | `Mcp__BearerTokenFile` | none | Read the MCP token from a file instead of inline; do not set both |
+| `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for key hashes and activity history |
+| `Mcp__ActivityRetention` | `5000` | Maximum retained activity events, from 100 to 100000 |
+| `Mcp__AllowInsecureWebCookies` | `false` | Development only: allow non-Secure cookies over direct HTTP |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Required target JSON-RPC WebSocket URI |
 | `TrueNas__Username` | none | User linked to the TrueNAS API key |
 | `TrueNas__ApiKey` | none | TrueNAS API key |

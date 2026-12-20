@@ -1,0 +1,101 @@
+@page
+@model TrueNasAdminMcp.Pages.Admin.KeysModel
+@{
+    ViewData["Title"] = "Access keys";
+    ViewData["Section"] = "Keys";
+}
+<div class="page-header">
+    <div><span class="eyebrow">ACCESS CONTROL</span><h1>API keys</h1><p>Create scoped MCP credentials, monitor usage, and revoke access instantly.</p></div>
+    <span class="environment-badge"><span class="status-dot"></span> Key store online</span>
+</div>
+
+@if (Model.CreatedToken is not null)
+{
+    <section class="secret-reveal" aria-labelledby="created-key-heading">
+        <div><span class="eyebrow">KEY CREATED SUCCESSFULLY</span><h2 id="created-key-heading">Copy @Model.CreatedKeyName now</h2><p>This is the only time the complete token will be displayed. It cannot be recovered later.</p></div>
+        <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="New bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
+        <code>Authorization: Bearer @Model.CreatedToken</code>
+    </section>
+}
+@if (Model.ErrorMessage is not null)
+{
+    <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
+}
+@if (Model.StatusMessage is not null)
+{
+    <div class="alert alert-success" role="status">@Model.StatusMessage</div>
+}
+
+<section class="stats-grid" aria-label="Key summary">
+    <article class="stat-card"><span>Active keys</span><strong>@Model.ActiveCount</strong><small>Ready for MCP access</small></article>
+    <article class="stat-card"><span>Client keys</span><strong>@Model.ClientCount</strong><small>Tool access, no web admin</small></article>
+    <article class="stat-card"><span>Administrators</span><strong>@Model.AdministratorCount</strong><small>MCP and management UI</small></article>
+</section>
+
+<div class="content-grid">
+    <section class="panel create-panel">
+        <div class="panel-heading"><div><h2>Create a key</h2><p>Generate a unique credential for an LLM or administrator.</p></div></div>
+        <form method="post" asp-page-handler="Create" class="key-form">
+            <label asp-for="Name">Key name</label>
+            <input asp-for="Name" placeholder="e.g. Claude on laptop" maxlength="80" aria-label="Key name" />
+            <span asp-validation-for="Name" class="field-error"></span>
+
+            <label asp-for="Role">Access level</label>
+            <select asp-for="Role" aria-label="Access level">
+                <option value="McpClient">MCP client — tools only</option>
+                <option value="Administrator">Administrator — tools and this UI</option>
+            </select>
+            <small class="field-help">Use client access for LLM integrations whenever possible.</small>
+
+            <label asp-for="ExpiresInDays">Expires after</label>
+            <select asp-for="ExpiresInDays" aria-label="Expiration period">
+                <option value="30">30 days</option>
+                <option value="90">90 days</option>
+                <option value="365">1 year</option>
+                <option value="">Never expires</option>
+            </select>
+            <span asp-validation-for="ExpiresInDays" class="field-error"></span>
+
+            <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+            <button class="button button-primary button-full" type="submit">Generate bearer key</button>
+        </form>
+        <div class="bootstrap-note"><strong>Bootstrap recovery key</strong><p>The key supplied through <code>Mcp__BearerToken</code> remains an administrator credential. Rotate it in configuration; it cannot be revoked from this page.</p></div>
+    </section>
+
+    <section class="panel keys-panel">
+        <div class="panel-heading"><div><h2>Managed keys</h2><p>Only prefixes and hashes are retained after creation.</p></div><span class="count-badge">@Model.Keys.Count total</span></div>
+        @if (Model.Keys.Count == 0)
+        {
+            <div class="empty-state"><span aria-hidden="true">◇</span><h3>No managed keys yet</h3><p>Create your first key to give an MCP client its own revocable credential.</p></div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Key</th><th>Access</th><th>Created / expires</th><th>Last used</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                    @foreach (var key in Model.Keys)
+                    {
+                        var status = KeysModel.GetStatus(key);
+                        <tr>
+                            <td><strong>@key.Name</strong><code class="key-prefix">@key.Prefix…</code></td>
+                            <td><span class="role-badge @(key.Role == ApiKeyRoles.Administrator ? "role-admin" : "role-client")">@(key.Role == ApiKeyRoles.Administrator ? "Admin" : "MCP client")</span></td>
+                            <td><span>@key.CreatedUtc.ToString("yyyy-MM-dd")</span><small>@(key.ExpiresUtc?.ToString("yyyy-MM-dd") ?? "No expiration")</small></td>
+                            <td>@(key.LastUsedUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Never")</td>
+                            <td><span class="status-badge status-@status.ToLowerInvariant()">@status</span></td>
+                            <td class="action-cell">
+                                @if (key.RevokedUtc is null)
+                                {
+                                    <form method="post" asp-page-handler="Revoke" asp-route-id="@key.Id" data-confirm="Revoke @key.Name? Active clients using this key will lose access.">
+                                        <button class="button button-danger-small" type="submit">Revoke</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>

@@ -8,7 +8,7 @@ Please use GitHub private vulnerability reporting on the repository rather than 
 
 - Use a unique MCP bearer token of at least 32 random bytes and a separate, revocable TrueNAS API key.
 - Use HTTPS for MCP. HTTP is supported only on loopback behind a TLS reverse proxy on the same NAS; never publish it to a network interface. Use `wss://` for TrueNAS unless you have explicitly assessed plaintext transport risk.
-- Store credentials in read-only secret files restricted to container UID 1000, not inline in Compose. Protect the passwordless PFX as a private key.
+- Store credentials in read-only secret files restricted to container UID 1000, not inline in Compose. Protect the passwordless PFX as a private key. Restrict the persistent `/data` directory to UID 1000; it contains key hashes and activity metadata.
 - Keep the service on a trusted LAN or VPN. Do not expose the MCP endpoint directly to the internet.
 - Restrict `AllowedHosts` and firewall access to the intended clients.
 - Grant the TrueNAS API key only the roles required for your use case. Set `TrueNas__ReadOnly=true` for monitoring-only deployments.

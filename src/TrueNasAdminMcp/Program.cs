@@ -1,5 +1,10 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
@@ -29,8 +34,70 @@ builder.Services.AddOptions<TrueNasOptions>()
     .Configure(OptionsValidation.ValidateTrueNas);
 
 builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(BearerAuthenticationHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+    .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(BearerAuthenticationHandler.SchemeName, null)
+    .AddCookie(WebCookieAuthentication.SchemeName, options =>
+    {
+        options.Cookie.Name = "truenas-admin-session";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("Mcp:AllowInsecureWebCookies")
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.Cookie.IsEssential = true;
+        options.LoginPath = "/Admin/Login";
+        options.LogoutPath = "/Admin/Logout";
+        options.AccessDeniedPath = "/Admin/Login?denied=1";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = context =>
+        {
+            var keyId = context.Principal?.FindFirst(BearerAuthenticationHandler.KeyIdClaim)?.Value;
+            if (keyId == "bootstrap")
+            {
+                var expected = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    context.HttpContext.RequestServices.GetRequiredService<IOptions<McpOptions>>().Value.BearerToken)));
+                var supplied = context.Principal?.FindFirst(WebCookieAuthentication.TokenFingerprintClaim)?.Value;
+                if (supplied == expected)
+                {
+                    return Task.CompletedTask;
+                }
+            }
+            else if (Guid.TryParse(keyId, out var managedId))
+            {
+                var key = context.HttpContext.RequestServices.GetRequiredService<IApiKeyService>()
+                    .GetKeys()
+                    .FirstOrDefault(candidate => candidate.Id == managedId);
+                if (key is not null && key.Role == ApiKeyRoles.Administrator && key.RevokedUtc is null &&
+                    (!key.ExpiresUtc.HasValue || key.ExpiresUtc.Value > DateTimeOffset.UtcNow))
+                {
+                    return Task.CompletedTask;
+                }
+            }
+
+            context.RejectPrincipal();
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("McpAccess", policy =>
+    {
+        policy.AuthenticationSchemes.Add(BearerAuthenticationHandler.SchemeName);
+        policy.RequireAuthenticatedUser();
+    });
+    options.AddPolicy("WebAdmin", policy =>
+    {
+        policy.AuthenticationSchemes.Add(WebCookieAuthentication.SchemeName);
+        policy.RequireRole(ApiKeyRoles.Administrator);
+    });
+});
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AuthorizeFolder("/Admin", "WebAdmin");
+    options.Conventions.AllowAnonymousToPage("/Admin/Login");
+});
+builder.Services.AddSingleton<IApiKeyService, ApiKeyService>();
+builder.Services.AddSingleton<IActivityLog, ActivityLog>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -39,6 +106,15 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.AddPolicy("web", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
@@ -56,6 +132,8 @@ var app = builder.Build();
 
 // Resolve options before accepting traffic so missing or unsafe secrets fail fast.
 _ = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
+_ = app.Services.GetRequiredService<IApiKeyService>();
+_ = app.Services.GetRequiredService<IActivityLog>();
 var trueNasOptions = app.Services.GetRequiredService<IOptions<TrueNasOptions>>().Value;
 app.Logger.LogInformation(
     "TrueNAS MCP security: ReadOnly={ReadOnly}, RequireConfirmationForWrites={Confirmation}, RedactSecrets={Redaction}.",
@@ -74,12 +152,24 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
     });
 }));
 
+// Trust forwarding headers only from the default loopback proxies used by the local TLS reverse-proxy deployment.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+
 app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers.XFrameOptions = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    if (context.Request.Path.StartsWithSegments("/Admin"))
+    {
+        context.Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
+        context.Response.Headers.Pragma = "no-cache";
+    }
+
     await next();
 });
 
@@ -88,8 +178,10 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<ActivityMiddleware>();
 app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
@@ -99,9 +191,12 @@ app.MapGet("/", () => Results.Ok(new
     name = "TrueNAS Admin MCP",
     endpoint = "/mcp",
     transport = "Streamable HTTP",
-    authentication = "Bearer"
-})).RequireAuthorization();
-app.MapMcp("/mcp").RequireAuthorization().RequireRateLimiting("mcp");
+    authentication = "Bearer",
+    administration = "/Admin/Keys"
+})).RequireAuthorization("McpAccess");
+app.MapGet("/admin", () => Results.Redirect("/Admin/Keys")).RequireAuthorization("WebAdmin");
+app.MapRazorPages().RequireRateLimiting("web");
+app.MapMcp("/mcp").RequireAuthorization("McpAccess").RequireRateLimiting("mcp");
 
 await app.RunAsync();
 return 0;

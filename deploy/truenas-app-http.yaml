@@ -10,6 +10,7 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       AllowedHosts: "CHANGE_ME_PUBLIC_PROXY_DNS_NAME;localhost;127.0.0.1"
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
+      Mcp__DataDirectory: "/data"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
       TrueNas__Username: "CHANGE_ME_TRUENAS_USERNAME"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
@@ -20,6 +21,7 @@ services:
       TrueNas__RedactSecrets: "true"
     volumes:
       - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/secrets:/run/secrets:ro
+      - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/data:/data:rw
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777

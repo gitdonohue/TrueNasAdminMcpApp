@@ -9,6 +9,22 @@ public static class OptionsValidation
     {
         ResolveFileSecret(options.BearerToken, options.BearerTokenFile, "Mcp:BearerTokenFile", value => options.BearerToken = value);
 
+        if (options.ActivityRetention is < 100 or > 100_000)
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Mcp:ActivityRetention must be between 100 and 100000 events." });
+        }
+
+        if (string.IsNullOrWhiteSpace(options.DataDirectory))
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Mcp:DataDirectory is required." });
+        }
+
         if (Encoding.UTF8.GetByteCount(options.BearerToken) < 32 || IsPlaceholder(options.BearerToken))
         {
             throw new OptionsValidationException(
