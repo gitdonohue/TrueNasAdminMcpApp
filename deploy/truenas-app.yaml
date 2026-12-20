@@ -1,6 +1,6 @@
-# Recommended simple installation. Replace CHANGE_ME_POOL and CHANGE_ME_NAS_HOST.
-# No token files, API-key files, or PFX certificate are required before first start.
-# CHANGE_ME_NAS_HOST is the NAS IP or DNS name clients will use; use semicolons to list both.
+# Zero-edit quick installation: Apps > Discover Apps > Custom App > Install via YAML.
+# Paste as-is. Configuration, API key, storage initialization, and setup code are handled in the app.
+# Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
@@ -10,10 +10,10 @@ services:
     environment:
       ASPNETCORE_URLS: "https://+:8443"
       HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
-      AllowedHosts: "CHANGE_ME_NAS_HOST;localhost;127.0.0.1"
+      AllowedHosts: "*"
       Mcp__DataDirectory: "/data"
     volumes:
-      - /mnt/CHANGE_ME_POOL/apps/truenas-admin-mcp/data:/data:rw
+      - truenas-admin-mcp-data:/data
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777
@@ -21,3 +21,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  truenas-admin-mcp-data:

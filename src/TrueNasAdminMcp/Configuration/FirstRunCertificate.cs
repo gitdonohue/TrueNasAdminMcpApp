@@ -45,7 +45,13 @@ public static class FirstRunCertificate
         names.AddIpAddress(IPAddress.IPv6Loopback);
         foreach (var host in allowedHosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (host == "*" || host.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+            if (host == "*")
+            {
+                names.AddDnsName("*.local"); // Matches TrueNAS mDNS names such as truenas.local.
+                continue;
+            }
+
+            if (host.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -53,6 +59,10 @@ public static class FirstRunCertificate
             if (IPAddress.TryParse(host, out var address))
             {
                 names.AddIpAddress(address);
+            }
+            else if (host.StartsWith("*.", StringComparison.Ordinal) && Uri.CheckHostName(host[2..]) == UriHostNameType.Dns)
+            {
+                names.AddDnsName(host);
             }
             else if (Uri.CheckHostName(host) == UriHostNameType.Dns)
             {

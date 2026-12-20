@@ -34,6 +34,26 @@ public sealed class FirstRunCertificateTests
     }
 
     [Fact]
+    public void EnsureConfigured_WildcardHostsIncludeLocalMdnsName()
+    {
+        using var directory = new TemporaryDirectory();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPNETCORE_URLS"] = "https://+:8443",
+                ["AllowedHosts"] = "*",
+                ["Mcp:DataDirectory"] = directory.Path
+            })
+            .Build();
+
+        FirstRunCertificate.EnsureConfigured(configuration);
+
+        using var certificate = X509CertificateLoader.LoadPkcs12FromFile(configuration["Kestrel:Certificates:Default:Path"]!, string.Empty);
+        var alternativeNames = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single().Format(false);
+        Assert.Contains("*.local", alternativeNames, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EnsureConfigured_DoesNotOverrideExplicitCertificateOrPlainHttp()
     {
         using var directory = new TemporaryDirectory();

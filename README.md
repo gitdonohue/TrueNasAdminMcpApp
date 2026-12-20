@@ -47,45 +47,51 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
 
 ## Deploy on TrueNAS SCALE (simple first-run setup)
 
-No token files, API-key files, or PFX certificate are required before the first start. The app starts in first-run mode, prints a one-time setup code in its logs, and serves a configuration wizard at `/Setup`. It also creates a self-signed HTTPS certificate automatically when no PFX is configured.
+The quick-start manifest has **no placeholders to edit**, no shell setup, no token files, no API-key files, and no PFX certificate. Paste it into TrueNAS, start the app, and configure everything from the browser. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
 
 ### 1. Create a TrueNAS API key
 
 In TrueNAS, create or select a dedicated user with the roles the integration needs. Full administration requires corresponding write privileges; monitoring can use a read-only administrator role. Create a user-linked API key from **Credentials → API Keys** (the exact menu varies by SCALE release), and copy it immediately.
 
-### 2. Create the persistent data directory
-
-Run this once on the TrueNAS Shell, replacing `tank` with your pool name:
-
-```bash
-install -d -m 700 -o 1000 -g 1000 /mnt/tank/apps/truenas-admin-mcp/data
-```
-
-The container runs as UID `1000` and stores configuration, hashed keys, and activity history in this directory.
-
-### 3. Install the custom app
+### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. Copy [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) into the custom configuration.
-3. Replace `CHANGE_ME_POOL` with your pool name and `CHANGE_ME_NAS_HOST` with the NAS IP or DNS name clients will use. If clients use both a DNS name and an IP, list both separated by semicolons in `AllowedHosts`.
-4. Save and start the app. No certificate, token file, or API-key file needs to be created beforehand.
+2. Paste [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) **as-is** into the custom configuration. Do not edit any values.
+3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool.
 
-### 4. Complete setup in the browser
+### 3. Complete setup in the browser
 
-1. Open `https://NAS_HOST:8443`. First-run mode redirects you to `/Setup`. Accept the browser warning for the self-signed setup certificate; traffic is encrypted, but the certificate is not yet from a trusted authority.
+1. Open `https://TRUENAS_HOSTNAME.local:8443` (TrueNAS's mDNS name) or `https://NAS_IP:8443`. First-run mode redirects you to `/Setup`. Accept the browser warning for the self-signed setup certificate; traffic is encrypted, but the certificate is not from a public authority. When using an IP address, the browser may also note a certificate name mismatch—accepting the warning still opens the setup page.
 2. Open the app logs in the TrueNAS UI and copy the setup code from this line:
 
    ```text
    First-run setup is required. Open /Setup and enter this one-time setup code: setup-…
    ```
 
-3. In the wizard, enter the setup code, the TrueNAS URI (for example `wss://192.168.1.10/api/current`—use the NAS IP or hostname, **not** container `localhost`), the API-key owner's username, and the API key. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
-4. Submit the form. The app validates the settings, stores the connection configuration in its protected data directory, and displays the generated administrator token **once**.
+3. In the wizard, enter the setup code, the API-key owner's username, and the API key. The TrueNAS URI (`wss://NAS_HOST/api/current`) is prefilled from the browser hostname; adjust it if the NAS is reachable under a different name. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
+4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated administrator token **once**.
 5. Copy the administrator token immediately, then continue to the administration UI. You can create separate MCP client keys under **Access keys**.
 
 MCP requests and readiness return HTTP 503 until setup is complete. After setup, `/Setup` redirects to the administrator sign-in page, the one-time setup code file is deleted, and the MCP endpoint is `https://NAS_HOST:8443/mcp`.
 
-> The auto-generated certificate is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, install a trusted PFX certificate as described below.
+> The zero-edit quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so it works without knowing the NAS address in advance. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
+
+### 4. Optional: use a host dataset instead of a named volume
+
+The quick-start manifest stores data in the `truenas-admin-mcp-data` Docker named volume managed by TrueNAS under the Apps pool. To store data in a visible host dataset instead, create the directory and ownership first:
+
+```bash
+install -d -m 700 -o 1000 -g 1000 /mnt/tank/apps/truenas-admin-mcp/data
+```
+
+Then replace the service's `volumes:` entry with:
+
+```yaml
+    volumes:
+      - /mnt/tank/apps/truenas-admin-mcp/data:/data:rw
+```
+
+Remove the trailing top-level `volumes:` block. For production with a trusted certificate and pre-provisioned secrets, use [`deploy/truenas-app-https.yaml`](deploy/truenas-app-https.yaml) instead.
 
 ### 5. Connect an MCP client
 
@@ -128,13 +134,13 @@ Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied container
 - `untrusted-setup.pfx` — auto-generated self-signed HTTPS certificate when no trusted PFX is configured.
 - `setup.code` — one-time setup code while setup is pending; deleted after completion.
 
-The supplied manifests mount a persistent host dataset at `/data`, restricted to container UID `1000`. Do not make this directory publicly readable or writable. The default history limit is 5000 events.
+The quick-start manifest keeps these files in the TrueNAS-managed `truenas-admin-mcp-data` Docker named volume under the Apps pool. Protect and back up the Apps pool accordingly. The hardened manifests mount an explicit host dataset at `/data`; keep that directory restricted to container UID `1000`. The default history limit is 5000 events.
 
 ### Trusted certificate and pre-provisioned production deployment
 
 For production, provide a trusted PFX and override Kestrel's certificate configuration, or use [`deploy/truenas-app-https.yaml`](deploy/truenas-app-https.yaml), which mounts pre-provisioned token/API-key files, a passwordless trusted PFX, and persistent data. See [`deploy/README.md`](deploy/README.md) for the expected file layout.
 
-When supplying a custom certificate, keep `AllowedHosts` and the certificate SAN aligned with the hostname clients use. The automatically generated certificate's SAN is built from `AllowedHosts` on first start; delete `data/untrusted-setup.pfx` only if you intentionally want it regenerated for changed hosts.
+When supplying a custom certificate, keep `AllowedHosts` and the certificate SAN aligned with the hostname clients use. The auto-generated setup certificate covers loopback and `*.local`; delete `data/untrusted-setup.pfx` only if you intentionally want it regenerated.
 
 ### HTTP only behind a local TLS reverse proxy
 
