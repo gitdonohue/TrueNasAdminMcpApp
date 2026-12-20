@@ -31,6 +31,10 @@ public sealed class PlaintextRequestGateMiddleware
                     return;
                 }
             }
+            else if (path.StartsWithSegments("/.well-known/acme-challenge"))
+            {
+                // ACME HTTP-01 validation is always a plain HTTP request from the certificate authority.
+            }
             else if (options.Value.AllowInsecureWebCookies || (firstRun.IsSetupRequired() && IsSetupHttpPath(path)))
             {
                 // Development override allows the web UI over HTTP. In production, plain HTTP

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
+using TrueNasAdminMcp.LetsEncrypt;
 using TrueNasAdminMcp.Security;
 
 namespace TrueNasAdminMcp.Pages.Admin;
@@ -14,17 +15,21 @@ public sealed class KeysModel : PageModel
     private readonly IApiKeyService _apiKeys;
     private readonly IActivityLog _activity;
     private readonly IMcpAccessPolicy _accessPolicy;
+    private readonly ILetsEncryptService _letsEncrypt;
     private readonly McpOptions _mcpOptions;
+    private bool _preserveCertificateInput;
 
     public KeysModel(
         IApiKeyService apiKeys,
         IActivityLog activity,
         IMcpAccessPolicy accessPolicy,
+        ILetsEncryptService letsEncrypt,
         IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
         _activity = activity;
         _accessPolicy = accessPolicy;
+        _letsEncrypt = letsEncrypt;
         _mcpOptions = mcpOptions.Value;
     }
 
@@ -41,6 +46,15 @@ public sealed class KeysModel : PageModel
     [BindProperty]
     [Range(1, 3650)]
     public int? ExpiresInDays { get; set; } = 90;
+
+    [BindProperty]
+    public string? CertificateDomain { get; set; }
+
+    [BindProperty]
+    public string? CertificateEmail { get; set; }
+
+    [BindProperty]
+    public bool AgreeToLetsEncryptTerms { get; set; }
 
     public string? CreatedToken { get; private set; }
 
@@ -60,7 +74,25 @@ public sealed class KeysModel : PageModel
 
     public string McpHttpUrl { get; private set; } = string.Empty;
 
+    public string AdminUrl { get; private set; } = string.Empty;
+
+    public LetsEncryptStatus CertificateStatus { get; private set; } = new(string.Empty, string.Empty, null, false, null, null, null, null, null, null, false);
+
+    public string CertificateStatusLabel => CertificateStatus.IsBusy
+        ? "Requesting"
+        : CertificateStatus.HasActiveCertificate
+            ? "Active"
+            : !string.IsNullOrWhiteSpace(CertificateStatus.LastError) ? "Error" : "Not configured";
+
+    public string CertificateStatusClass => CertificateStatus.IsBusy
+        ? "status-expired"
+        : CertificateStatus.HasActiveCertificate
+            ? "status-active"
+            : !string.IsNullOrWhiteSpace(CertificateStatus.LastError) ? "status-revoked" : "status-neutral";
+
     public int HttpPort => _mcpOptions.HttpPort;
+
+    public int HttpsPort => _mcpOptions.HttpsPort;
 
     public int ActiveCount => Keys.Count(key => GetStatus(key) == "Active");
 
@@ -177,6 +209,35 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnPostRequestCertificateAsync()
+    {
+        var submittedDomain = CertificateDomain;
+        var submittedEmail = CertificateEmail;
+        try
+        {
+            var status = await _letsEncrypt
+                .RequestCertificateAsync(submittedDomain, submittedEmail, AgreeToLetsEncryptTerms, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+            CertificateDomain = status.RequestedDomain;
+            CertificateEmail = status.Email;
+            AgreeToLetsEncryptTerms = false;
+            StatusMessage = $"Let's Encrypt certificate issued for {status.ActiveDomain}. HTTPS MCP and admin page URLs now use https://{status.ActiveDomain}:{_mcpOptions.HttpsPort}.";
+            await RecordAsync("Updated", $"Let's Encrypt certificate issued for '{status.ActiveDomain}'.").ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            _preserveCertificateInput = true;
+            CertificateDomain = submittedDomain;
+            CertificateEmail = submittedEmail;
+            AgreeToLetsEncryptTerms = false;
+            ErrorMessage = exception.Message;
+            await RecordAsync("Failed", "Let's Encrypt certificate request failed.").ConfigureAwait(false);
+        }
+
+        LoadState();
+        return Page();
+    }
+
     public static string GetStatus(ApiKeyRecord key)
     {
         if (key.RevokedUtc.HasValue)
@@ -193,6 +254,19 @@ public sealed class KeysModel : PageModel
         AllowHttpMcp = _accessPolicy.AllowHttpMcp;
         AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
         Lockdown = _accessPolicy.Lockdown;
+        CertificateStatus = _letsEncrypt.GetStatus();
+        if (!_preserveCertificateInput)
+        {
+            if (string.IsNullOrEmpty(CertificateDomain))
+            {
+                CertificateDomain = CertificateStatus.RequestedDomain;
+            }
+
+            if (string.IsNullOrEmpty(CertificateEmail))
+            {
+                CertificateEmail = CertificateStatus.Email;
+            }
+        }
 
         var host = Request.Host.Host;
         if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
@@ -201,10 +275,20 @@ public sealed class KeysModel : PageModel
         }
 
         var formattedHost = FormatHost(host);
-        McpHttpsUrl = Request.IsHttps
-            ? $"{Request.Scheme}://{Request.Host}/mcp"
-            : $"https://{formattedHost}:{_mcpOptions.HttpsPort}/mcp";
-        McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
+        if (CertificateStatus.HasActiveCertificate && !string.IsNullOrWhiteSpace(CertificateStatus.ActiveDomain))
+        {
+            var domain = CertificateStatus.ActiveDomain;
+            McpHttpsUrl = $"https://{domain}:{_mcpOptions.HttpsPort}/mcp";
+            McpHttpUrl = $"http://{domain}:{_mcpOptions.HttpPort}/mcp";
+            AdminUrl = $"https://{domain}:{_mcpOptions.HttpsPort}/Admin/Keys";
+        }
+        else
+        {
+            var httpsHost = Request.IsHttps ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
+            McpHttpsUrl = $"https://{httpsHost}/mcp";
+            McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
+            AdminUrl = $"https://{httpsHost}/Admin/Keys";
+        }
     }
 
     private static string FormatHost(string host)

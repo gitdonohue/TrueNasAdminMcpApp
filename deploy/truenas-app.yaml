@@ -5,6 +5,8 @@
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
 # Mcp__PublicBaseUrl builds the clickable first-run setup URL printed in the container logs.
 # Change it if your NAS is reached by a different hostname or IP.
+# For an optional Let's Encrypt certificate, forward public TCP port 80 to NAS port 8081
+# for HTTP-01 validation/renewal, and public TCP port 8443 to NAS port 8443 for HTTPS access.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest

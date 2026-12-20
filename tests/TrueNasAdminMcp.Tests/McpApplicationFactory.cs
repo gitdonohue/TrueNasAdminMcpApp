@@ -44,7 +44,12 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<ITrueNasClient>();
             services.AddSingleton<ITrueNasClient>(TrueNas);
+            ConfigureTestServices(services);
         });
+    }
+
+    public virtual void ConfigureTestServices(IServiceCollection services)
+    {
     }
 
     public new HttpClient CreateClient()

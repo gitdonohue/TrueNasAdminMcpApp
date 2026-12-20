@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using TrueNasAdminMcp.LetsEncrypt;
 using Xunit;
 
 namespace TrueNasAdminMcp.Tests;
@@ -35,5 +37,21 @@ public sealed class PlaintextWebUiTests : IClassFixture<SecureWebApplicationFact
 
         using var healthOverHttps = await httpsClient.GetAsync("/health/live", cancellationToken);
         Assert.Equal(HttpStatusCode.OK, healthOverHttps.StatusCode);
+
+        var challenges = _factory.Services.GetRequiredService<LetsEncryptChallengeStore>();
+        challenges.Publish("test-token", "test-key-authorization");
+        try
+        {
+            using var challengeResponse = await httpClient.GetAsync("/.well-known/acme-challenge/test-token", cancellationToken);
+            Assert.Equal(HttpStatusCode.OK, challengeResponse.StatusCode);
+            Assert.Equal("test-key-authorization", await challengeResponse.Content.ReadAsStringAsync(cancellationToken));
+        }
+        finally
+        {
+            challenges.Remove("test-token");
+        }
+
+        using var missingChallenge = await httpClient.GetAsync("/.well-known/acme-challenge/missing-token", cancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missingChallenge.StatusCode);
     }
 }
