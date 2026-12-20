@@ -59,6 +59,25 @@
                 </div>
                 <small>@(Model.AllowHttpMcp ? $"Plain HTTP is accepted on port {Model.HttpPort}. Bearer tokens and tool traffic are not encrypted." : $"Enable non-HTTPS MCP access below to use this URL on port {Model.HttpPort}. The endpoint is rejected while disabled.")</small>
             </div>
+            @if (!string.IsNullOrEmpty(Model.NginxMcpEndpointUrl) && !string.IsNullOrEmpty(Model.NginxAdminEndpointUrl))
+            {
+                <div class="endpoint-card endpoint-nginx">
+                    <div class="endpoint-title"><span class="eyebrow">NGINX MCP ENDPOINT</span><span class="status-badge status-active">Available</span></div>
+                    <div class="url-row">
+                        <input id="nginx-mcp-url" value="@Model.NginxMcpEndpointUrl" readonly aria-label="Nginx MCP endpoint URL" />
+                        <button type="button" class="button button-secondary" data-copy-target="nginx-mcp-url">Copy</button>
+                    </div>
+                    <small>Added as the <code>/mcp</code> custom location on @Model.NginxProxyHostDomain in Nginx Proxy Manager.</small>
+                </div>
+                <div class="endpoint-card endpoint-nginx">
+                    <div class="endpoint-title"><span class="eyebrow">NGINX ADMIN ENDPOINT</span><span class="status-badge status-active">Available</span></div>
+                    <div class="url-row">
+                        <input id="nginx-admin-url" value="@Model.NginxAdminEndpointUrl" readonly aria-label="Nginx admin endpoint URL" />
+                        <button type="button" class="button button-secondary" data-copy-target="nginx-admin-url">Copy</button>
+                    </div>
+                    <small>Added as the <code>/mcp-admin</code> custom location on @Model.NginxProxyHostDomain in Nginx Proxy Manager.</small>
+                </div>
+            }
             <div class="endpoint-card endpoint-admin">
                 <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">HTTPS only</span></div>
                 <div class="url-row">
@@ -77,12 +96,47 @@
             <div class="access-option access-option-lockdown @(Model.Lockdown ? "is-locked" : "")">
                 <div>
                     <h3>MCP lockdown</h3>
-                    <p>Reject every MCP request, including valid-key and anonymous requests, with an HTTP 503 message directing clients to lift the lockdown in this admin page. The admin UI remains available.</p>
+                    <p>Reject every MCP request, including valid-key and anonymous requests, with an HTTP 503 message directing clients to lift the lockdown in this admin page. The admin UI remains available. Lockdown stays active until you lift it here; the auto-lockdown timer is paused while locked down.</p>
                 </div>
                 <span class="status-badge @(Model.Lockdown ? "status-revoked" : "status-active")">@(Model.Lockdown ? "Locked down" : "Unlocked")</span>
                 <form method="post" asp-page-handler="SetLockdown" data-confirm="@(Model.Lockdown ? "" : "Lock down all MCP access? Every MCP call will fail until you lift the lockdown here.")">
                     <input type="hidden" name="enabled" value="@((!Model.Lockdown).ToString().ToLowerInvariant())" />
                     <button class="button @(Model.Lockdown ? "button-primary" : "button-danger-small")" type="submit">@(Model.Lockdown ? "Lift lockdown" : "Lock down MCP")</button>
+                </form>
+            </div>
+            <div class="access-option access-option-timer">
+                <div>
+                    <h3>Auto-lockdown timer</h3>
+                    <p>Lock down MCP automatically after this much time unlocked. The countdown starts when MCP is unlocked and restarts whenever you lift lockdown. Choose Indefinitely to let MCP stay on until you lock it down manually.</p>
+                    @if (Model.Lockdown)
+                    {
+                        <small class="field-help">Timer paused while lockdown is active. The countdown starts when you lift lockdown.</small>
+                    }
+                    else if (Model.AutoLockdownAtUtc is { } autoLockdownDeadline)
+                    {
+                        <small class="field-help">Automatic lockdown in <strong data-countdown-utc="@autoLockdownDeadline.ToString("O")">@Model.AutoLockdownRemainingText</strong> (at @autoLockdownDeadline.ToString("yyyy-MM-dd HH:mm") UTC).</small>
+                    }
+                    else
+                    {
+                        <small class="field-help">MCP will stay on indefinitely until you lock it down manually.</small>
+                    }
+                </div>
+                <span class="status-badge @(Model.Lockdown ? "status-revoked" : Model.AutoLockdownAtUtc is null ? "status-neutral" : "status-active")">
+                    @(Model.Lockdown ? "Paused" : Model.AutoLockdownAtUtc is null ? "Stays on indefinitely" : "Timer active")
+                </span>
+                <form method="post" asp-page-handler="SetAutoLockdown">
+                    <select name="autoLockdownMinutes" aria-label="Auto-lockdown timer">
+                        @foreach (var preset in KeysModel.AutoLockdownPresets)
+                        {
+                            <option value="@preset.Minutes" selected="@(Model.AutoLockdownMinutes == preset.Minutes)">@preset.Label</option>
+                        }
+                        @if (Model.AutoLockdownMinutes is { } customMinutes && KeysModel.AutoLockdownPresets.All(preset => preset.Minutes != customMinutes))
+                        {
+                            <option value="@customMinutes" selected>@McpAccessPolicy.FormatDuration(customMinutes)</option>
+                        }
+                        <option value="" selected="@(Model.AutoLockdownMinutes is null)">Indefinitely (stay on)</option>
+                    </select>
+                    <button class="button button-secondary" type="submit">Save timer</button>
                 </form>
             </div>
             <div class="access-option">
@@ -110,6 +164,111 @@
         </div>
     </div>
 </section>
+
+<section class="panel local-admin-panel" aria-labelledby="local-admin-heading">
+    <div class="panel-heading">
+        <div>
+            <h2 id="local-admin-heading">Local administrator sign-in</h2>
+            <p>Set the username and password used to sign in to this admin page. Passwords are hashed with PBKDF2-SHA256 and never stored in plaintext. Administrator bearer keys continue to work as recovery credentials.</p>
+        </div>
+        <span class="status-badge @(Model.LocalAdminConfigured ? "status-active" : "status-neutral")">@(Model.LocalAdminConfigured ? "Configured" : "Not configured")</span>
+    </div>
+    @if (Model.LocalAdminManagedByConfiguration)
+    {
+        <div class="local-admin-status">
+            <p>Password sign-in is managed by configuration for username <strong>@Model.LocalAdminConfiguredUsername</strong> (<code>Mcp__AdminUsername</code> and <code>Mcp__AdminPassword</code> or <code>Mcp__AdminPasswordFile</code>). Change those settings to rotate the credentials.</p>
+        </div>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="SaveLocalAdmin" class="local-admin-form">
+            <div class="certificate-fields">
+                <div>
+                    <label asp-for="LocalAdminUsername">Username</label>
+                    <input asp-for="LocalAdminUsername" autocomplete="username" spellcheck="false" placeholder="e.g. admin" aria-label="Local administrator username" />
+                </div>
+                <div>
+                    <label asp-for="LocalAdminPassword">@(Model.LocalAdminConfigured ? "New password" : "Password")</label>
+                    <input asp-for="LocalAdminPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Local administrator password" />
+                </div>
+            </div>
+            <small class="field-help">@(Model.LocalAdminConfigured ? "Saving replaces the current local administrator password and signs out its older sessions." : "Saving enables username and password sign-in on the admin login page.")</small>
+            <button class="button button-primary" type="submit">@(Model.LocalAdminConfigured ? "Update local administrator" : "Enable password sign-in")</button>
+        </form>
+    }
+</section>
+
+@if (Model.NginxAvailable)
+{
+    <section class="panel nginx-panel" aria-labelledby="nginx-heading">
+        <div class="panel-heading">
+            <div>
+                <h2 id="nginx-heading">Nginx reverse proxy</h2>
+                <p>@(Model.NginxDetected ? $"{Model.NginxDetectionName} is running on this TrueNAS server." : "Using the saved Nginx Proxy Manager connection.") Connect to Nginx Proxy Manager, choose an existing proxy host, and add <code>/mcp</code> and <code>/mcp-admin</code> custom locations that forward to this app's local-only ports @Model.LocalMcpHttpPort (MCP) and @Model.LocalAdminHttpPort (admin).</p>
+            </div>
+            <span class="count-badge">@(Model.NginxDetected ? "Nginx running" : "Saved connection")</span>
+        </div>
+        <div class="connection-body">
+            @if (Model.NginxErrorMessage is not null)
+            {
+                <div class="alert alert-error" role="alert">@Model.NginxErrorMessage</div>
+            }
+            @if (Model.NginxStatusMessage is not null)
+            {
+                <div class="alert alert-success" role="status">@Model.NginxStatusMessage</div>
+            }
+            <form method="post" asp-page-handler="SaveNginxConnection" class="truenas-connection-form nginx-connection-form">
+                <div class="certificate-fields">
+                    <div>
+                        <label asp-for="NginxUrl">Nginx Proxy Manager URL</label>
+                        <input asp-for="NginxUrl" placeholder="http://host.docker.internal:81" autocomplete="off" spellcheck="false" aria-label="Nginx Proxy Manager URL" />
+                        <small class="field-help">Admin interface URL reachable from this app container.</small>
+                    </div>
+                    <div>
+                        <label asp-for="NginxIdentity">Admin email</label>
+                        <input asp-for="NginxIdentity" placeholder="admin@example.com" autocomplete="username" aria-label="Nginx Proxy Manager admin email" />
+                    </div>
+                    <div>
+                        <label asp-for="NginxPassword">Admin password (leave blank to keep stored password)</label>
+                        <input asp-for="NginxPassword" type="password" autocomplete="new-password" placeholder="@(Model.NginxPasswordConfigured ? "Stored password is set" : "Nginx Proxy Manager admin password")" aria-label="Nginx Proxy Manager admin password" />
+                    </div>
+                    <div>
+                        <label asp-for="NginxForwardHost">Forward host</label>
+                        <input asp-for="NginxForwardHost" placeholder="127.0.0.1" autocomplete="off" spellcheck="false" aria-label="Nginx forward host" />
+                        <small class="field-help">Hostname or IP Nginx Proxy Manager uses to reach this app on port @Model.LocalMcpHttpPort or @Model.LocalAdminHttpPort. Use <code>127.0.0.1</code> when Nginx shares the host network.</small>
+                    </div>
+                </div>
+                <button class="button button-primary" type="submit">Connect and load proxy hosts</button>
+            </form>
+            @if (Model.NginxProxyHosts.Count > 0)
+            {
+                <form method="post" asp-page-handler="AddNginxLocations" class="nginx-location-form">
+                    <div>
+                        <label for="NginxProxyHostId">Existing proxy host</label>
+                        <select id="NginxProxyHostId" name="ProxyHostId" required aria-label="Existing Nginx Proxy Manager proxy host">
+                            @foreach (var host in Model.NginxProxyHosts)
+                            {
+                                var domains = string.Join(", ", host.DomainNames);
+                                var locations = host.LocationPaths.Count > 0 ? $" — custom locations: {string.Join(", ", host.LocationPaths)}" : " — no custom locations";
+                                <option value="@host.Id" selected="@(Model.SavedProxyHostId == host.Id)">@domains (ID @host.Id) · @host.ForwardScheme://@host.ForwardHost:@host.ForwardPort@locations</option>
+                            }
+                        </select>
+                        <small class="field-help">Select an existing proxy host. Other proxy-host settings and custom locations are preserved; existing <code>/mcp</code> and <code>/mcp-admin</code> locations are updated in place.</small>
+                    </div>
+                    <button class="button button-primary" type="submit" data-confirm="Add /mcp and /mcp-admin custom locations to the selected Nginx Proxy Manager proxy host?">Add custom locations</button>
+                </form>
+            }
+            else if (Model.NginxPasswordConfigured && Model.NginxStatusMessage is null && Model.NginxErrorMessage is null)
+            {
+                <p class="muted"><small>No existing proxy hosts were returned by Nginx Proxy Manager. Create a proxy host in Nginx Proxy Manager, then reconnect.</small></p>
+            }
+            @if (!string.IsNullOrEmpty(Model.NginxMcpEndpointUrl) && Model.NginxLocationsUpdatedUtc is not null)
+            {
+                <p class="muted"><small>Last added custom locations on @Model.NginxLocationsUpdatedUtc.Value.ToString("yyyy-MM-dd HH:mm") UTC for @Model.NginxProxyHostDomain.</small></p>
+            }
+        </div>
+    </section>
+}
 
 <section class="panel truenas-connection-panel" aria-labelledby="truenas-connection-heading">
     <div class="panel-heading">

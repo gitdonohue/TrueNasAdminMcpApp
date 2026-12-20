@@ -39,6 +39,16 @@ public sealed class SetupModel : PageModel
     public string ApiKey { get; set; } = string.Empty;
 
     [BindProperty]
+    public string? AdminUsername { get; set; }
+
+    [BindProperty]
+    public string? AdminPassword { get; set; }
+
+    [BindProperty]
+    [Range(McpAccessPolicy.MinAutoLockdownMinutes, McpAccessPolicy.MaxAutoLockdownMinutes)]
+    public int? AutoLockdownMinutes { get; set; } = McpAccessPolicy.DefaultAutoLockdownMinutes;
+
+    [BindProperty]
     public bool AllowInsecureCertificate { get; set; } = true;
 
     [BindProperty]
@@ -47,6 +57,10 @@ public sealed class SetupModel : PageModel
     public string? CreatedToken { get; private set; }
 
     public string? ErrorMessage { get; private set; }
+
+    public string? CreatedLocalAdminUsername { get; private set; }
+
+    public string AutoLockdownSummary { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = "/Admin/Login";
 
@@ -89,12 +103,26 @@ public sealed class SetupModel : PageModel
                 TrueNasUri = TrueNasUri,
                 Username = Username,
                 ApiKey = ApiKey,
+                AdminUsername = AdminUsername,
+                AdminPassword = AdminPassword,
+                AutoLockdownMinutes = AutoLockdownMinutes,
                 AllowInsecureCertificate = AllowInsecureCertificate,
                 ReadOnly = ReadOnly
             }, HttpContext.RequestAborted);
             CreatedToken = created.Token;
+            if (!string.IsNullOrWhiteSpace(AdminUsername))
+            {
+                CreatedLocalAdminUsername = AdminUsername.Trim();
+            }
+
+            AutoLockdownSummary = AutoLockdownMinutes is { } minutes
+                ? $"MCP will lock down automatically after {McpAccessPolicy.FormatDuration(minutes)} unlocked. You can change the timer under Access keys."
+                : "MCP will stay on indefinitely until you lock it down manually. You can change the timer under Access keys.";
+
             SetupCode = string.Empty;
             ApiKey = string.Empty;
+            AdminUsername = null;
+            AdminPassword = null;
             var requestIsSecure = HttpContext.Request.IsHttps ||
                 LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
             AdminUrl = requestIsSecure
@@ -113,10 +141,11 @@ public sealed class SetupModel : PageModel
             }).ConfigureAwait(false);
             return Page();
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or OptionsValidationException)
+        catch (Exception exception) when (exception is UnauthorizedAccessException or ArgumentException or InvalidOperationException or OptionsValidationException or IOException)
         {
             ErrorMessage = exception.Message;
             ApiKey = string.Empty;
+            AdminPassword = null;
             return Page();
         }
     }
@@ -133,6 +162,6 @@ public sealed class SetupModel : PageModel
         var formatted = IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
             ? $"[{trimmed}]"
             : trimmed;
-        return $"https://{formatted}:{_mcpOptions.HttpsPort}/Admin/Login";
+        return $"https://{formatted}:{_mcpOptions.HttpsPort}{Request.PathBase}/Admin/Login";
     }
 }

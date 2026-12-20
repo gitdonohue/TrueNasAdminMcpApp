@@ -12,6 +12,8 @@ services:
       ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
       AllowedHosts: "${ALLOWED_HOSTS:-localhost;127.0.0.1}"
       Mcp__BearerToken: "${MCP_BEARER_TOKEN:?Set MCP_BEARER_TOKEN in .env}"
+      Mcp__AdminUsername: "${MCP_ADMIN_USERNAME:-}"
+      Mcp__AdminPassword: "${MCP_ADMIN_PASSWORD:-}"
       Mcp__DataDirectory: "/data"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"

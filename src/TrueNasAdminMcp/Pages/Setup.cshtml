@@ -12,7 +12,7 @@
         <ol class="setup-steps">
             <li><span>1</span><div><strong>Find the one-time code</strong><p>Open this app's logs in the TrueNAS UI and copy the setup code printed during startup.</p></div></li>
             <li><span>2</span><div><strong>Enter your TrueNAS API key</strong><p>Use a user-linked key with the permissions you want the MCP server to have.</p></div></li>
-            <li><span>3</span><div><strong>Save your administrator token</strong><p>The generated token appears once and signs into both this UI and MCP.</p></div></li>
+            <li><span>3</span><div><strong>Create your local admin sign-in</strong><p>Choose a username and password for this admin page. Save the generated administrator key as a recovery credential.</p></div></li>
         </ol>
     </section>
     <section class="setup-form-section">
@@ -25,9 +25,17 @@
             <div class="setup-card secret-reveal">
                 <span class="eyebrow">SETUP COMPLETE</span>
                 <h2>Your NAS is connected</h2>
-                <p>Copy this administrator token now. For security, it is stored only as a hash and cannot be displayed again.</p>
+                @if (Model.CreatedLocalAdminUsername is not null)
+                {
+                    <p>You can now sign in to the admin page as <strong>@Model.CreatedLocalAdminUsername</strong> using the local password you chose. Keep the administrator key below for recovery and MCP administration; it is stored only as a hash and cannot be displayed again.</p>
+                }
+                else
+                {
+                    <p>Copy this administrator token now. After signing in with it, you can create a local administrator username and password under Access keys. The token is stored only as a hash and cannot be displayed again.</p>
+                }
                 <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="Administrator bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
                 <code>Authorization: Bearer @Model.CreatedToken</code>
+                <p>@Model.AutoLockdownSummary</p>
                 <a class="button button-primary button-full" href="@Model.AdminUrl">Continue to secure administration</a>
                 <p class="form-footnote">Administration is HTTPS-only. MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
             </div>
@@ -55,6 +63,25 @@
 
                 <label asp-for="ApiKey">TrueNAS API key</label>
                 <input asp-for="ApiKey" type="password" autocomplete="off" placeholder="User-linked API key" aria-label="TrueNAS API key" />
+
+                <label asp-for="AdminUsername">Local admin username</label>
+                <input asp-for="AdminUsername" autocomplete="username" spellcheck="false" placeholder="e.g. admin" aria-label="Local admin username" />
+                <label asp-for="AdminPassword">Local admin password</label>
+                <input asp-for="AdminPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Local admin password" />
+                <small class="field-help">Used to sign in to this app's admin page. Leave both blank to use the generated administrator key and set a local password later under Access keys.</small>
+
+                <label asp-for="AutoLockdownMinutes">Auto-lockdown timer</label>
+                <select asp-for="AutoLockdownMinutes" aria-label="Auto-lockdown timer">
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="60">1 hour</option>
+                    <option value="120">2 hours</option>
+                    <option value="240">4 hours</option>
+                    <option value="480">8 hours</option>
+                    <option value="1440">24 hours</option>
+                    <option value="">Indefinitely — keep MCP on until manually locked</option>
+                </select>
+                <small class="field-help">MCP automatically locks down after this much time unlocked. The countdown starts when setup completes and restarts whenever you lift lockdown. Choose Indefinitely to let MCP stay on until you lock it down manually.</small>
 
                 <label class="checkbox-row"><input asp-for="AllowInsecureCertificate" /><span><strong>Allow a self-signed TrueNAS certificate</strong><small>Common for home NAS installations. Disable this when using a certificate from a trusted CA.</small></span></label>
                 <label class="checkbox-row"><input asp-for="ReadOnly" /><span><strong>Read-only monitoring mode</strong><small>Block all state-changing TrueNAS methods. You can change this later in configuration.</small></span></label>

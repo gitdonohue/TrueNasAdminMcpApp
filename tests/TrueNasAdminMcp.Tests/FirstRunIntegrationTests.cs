@@ -27,6 +27,8 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         var setupPage = await setupResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("value=\"wss://192.168.1.50/api/current\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("value=\"setup-query-prefill\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("name=\"AutoLockdownMinutes\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("Indefinitely", setupPage, StringComparison.Ordinal);
         var antiforgery = WebAdminIntegrationTests.GetAntiforgeryToken(setupPage);
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode;
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -42,8 +44,13 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         var completedPage = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("SETUP COMPLETE", completedPage, StringComparison.Ordinal);
+        Assert.Contains("1 hour", completedPage, StringComparison.Ordinal);
         var token = WebAdminIntegrationTests.CreatedTokenExpression.Match(completedPage).Groups[1].Value;
         Assert.StartsWith("tmcp_", token, StringComparison.Ordinal);
+        var accessPolicy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
+        Assert.Equal(60, accessPolicy.AutoLockdownMinutes);
+        Assert.NotNull(accessPolicy.AutoLockdownAtUtc);
+        Assert.False(accessPolicy.Lockdown);
 
         var loginPage = await client.GetStringAsync("/Admin/Login", TestContext.Current.CancellationToken);
         using var loginResponse = await client.PostAsync("/Admin/Login", new FormUrlEncodedContent(new Dictionary<string, string>

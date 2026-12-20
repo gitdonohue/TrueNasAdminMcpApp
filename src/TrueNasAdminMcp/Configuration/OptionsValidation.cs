@@ -8,6 +8,40 @@ public static class OptionsValidation
     public static void ValidateMcp(McpOptions options)
     {
         ResolveFileSecret(options.BearerToken, options.BearerTokenFile, "Mcp:BearerTokenFile", value => options.BearerToken = value);
+        ResolveFileSecret(options.AdminPassword, options.AdminPasswordFile, "Mcp:AdminPasswordFile", value => options.AdminPassword = value);
+
+        var hasAdminUsername = !string.IsNullOrWhiteSpace(options.AdminUsername);
+        var hasAdminPassword = !string.IsNullOrEmpty(options.AdminPassword);
+        if (hasAdminUsername != hasAdminPassword)
+        {
+            throw new OptionsValidationException(
+                McpOptions.SectionName,
+                typeof(McpOptions),
+                new[] { "Set both Mcp:AdminUsername and Mcp:AdminPassword (or Mcp:AdminPasswordFile), or leave both empty." });
+        }
+
+        if (hasAdminUsername)
+        {
+            var adminUsername = options.AdminUsername.Trim();
+            if (adminUsername.Length > 64 || adminUsername.Any(char.IsControl) || IsPlaceholder(adminUsername))
+            {
+                throw new OptionsValidationException(
+                    McpOptions.SectionName,
+                    typeof(McpOptions),
+                    new[] { "Mcp:AdminUsername must be a real username of at most 64 characters without control characters." });
+            }
+
+            if (string.IsNullOrWhiteSpace(options.AdminPassword) || options.AdminPassword.Length < 8 ||
+                options.AdminPassword.Length > 256 || IsPlaceholder(options.AdminPassword))
+            {
+                throw new OptionsValidationException(
+                    McpOptions.SectionName,
+                    typeof(McpOptions),
+                    new[] { "Mcp:AdminPassword (or Mcp:AdminPasswordFile) must be a real password between 8 and 256 characters." });
+            }
+
+            options.AdminUsername = adminUsername;
+        }
 
         if (options.ActivityRetention is < 100 or > 100_000)
         {
@@ -72,6 +106,18 @@ public static class OptionsValidation
                 McpOptions.SectionName,
                 typeof(McpOptions),
                 new[] { "When supplied, Mcp:BearerToken (or Mcp:BearerTokenFile) must contain a random token of at least 32 UTF-8 bytes; deployment placeholders are rejected. Leave it empty to use first-run web setup." });
+        }
+    }
+
+    public static void ValidateNginx(NginxOptions options)
+    {
+        try
+        {
+            Nginx.NginxProxyManagerService.ValidateForwardHost(options.ForwardHost);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new OptionsValidationException(NginxOptions.SectionName, typeof(NginxOptions), new[] { $"Nginx:ForwardHost is invalid: {exception.Message}" });
         }
     }
 
