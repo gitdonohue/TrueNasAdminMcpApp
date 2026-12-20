@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
 using TrueNasAdminMcp;
 using TrueNasAdminMcp.Configuration;
-using TrueNasAdminMcp.LetsEncrypt;
+using TrueNasAdminMcp.Nginx;
 using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.Tools;
 using TrueNasAdminMcp.TrueNas;
@@ -30,9 +30,9 @@ FirstRunCertificate.EnsureConfigured(builder.Configuration);
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
     .Configure(OptionsValidation.ValidateMcp);
-builder.Services.AddOptions<LetsEncryptOptions>()
-    .Bind(builder.Configuration.GetSection(LetsEncryptOptions.SectionName))
-    .Configure(OptionsValidation.ValidateLetsEncrypt);
+builder.Services.AddOptions<NginxOptions>()
+    .Bind(builder.Configuration.GetSection(NginxOptions.SectionName))
+    .Configure(OptionsValidation.ValidateNginx);
 builder.Services.AddOptions<TrueNasOptions>()
     .Bind(builder.Configuration.GetSection(TrueNasOptions.SectionName))
     .Configure<IOptions<McpOptions>>((options, mcpOptions) =>
@@ -60,7 +60,23 @@ builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
         options.Events.OnValidatePrincipal = context =>
         {
             var keyId = context.Principal?.FindFirst(BearerAuthenticationHandler.KeyIdClaim)?.Value;
-            if (keyId == "bootstrap")
+            if (keyId == AdminCredentialService.LocalAdminKeyId)
+            {
+                var sessionStamp = context.Principal?.FindFirst(WebCookieAuthentication.LocalAdminSessionClaim)?.Value;
+                if (context.HttpContext.RequestServices.GetRequiredService<IAdminCredentialService>().ValidateSessionStamp(sessionStamp))
+                {
+                    return Task.CompletedTask;
+                }
+            }
+            else if (keyId == TrueNasAdminAuthenticator.SessionKeyId)
+            {
+                var mechanism = context.Principal?.FindFirst(WebCookieAuthentication.TrueNasAdminSessionClaim)?.Value;
+                if (mechanism is "password" or "api_key")
+                {
+                    return Task.CompletedTask;
+                }
+            }
+            else if (keyId == "bootstrap")
             {
                 var expected = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(
                     context.HttpContext.RequestServices.GetRequiredService<IOptions<McpOptions>>().Value.BearerToken)));
@@ -104,19 +120,14 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Admin", "WebAdmin");
     options.Conventions.AllowAnonymousToPage("/Admin/Login");
 });
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<IApiKeyService, ApiKeyService>();
+builder.Services.AddSingleton<IAdminCredentialService, AdminCredentialService>();
 builder.Services.AddSingleton<IActivityLog, ActivityLog>();
 builder.Services.AddSingleton<IFirstRunService, FirstRunService>();
 builder.Services.AddSingleton<IMcpAccessPolicy, McpAccessPolicy>();
-builder.Services.AddSingleton(sp => new LetsEncryptStore(sp.GetRequiredService<IOptions<McpOptions>>().Value.DataDirectory));
-builder.Services.AddSingleton<LetsEncryptCertificateRegistry>();
-builder.Services.AddSingleton<ILetsEncryptCertificateRegistry>(sp => sp.GetRequiredService<LetsEncryptCertificateRegistry>());
+builder.Services.AddHostedService<AutoLockdownService>();
 builder.Services.AddSingleton<IConfigureOptions<KestrelServerOptions>, ConfigureKestrelOptions>();
-builder.Services.AddSingleton<LetsEncryptChallengeStore>();
-builder.Services.AddHttpClient("acme", client => client.Timeout = TimeSpan.FromSeconds(100));
-builder.Services.AddSingleton<ILetsEncryptAcmeIssuer, CertesAcmeIssuer>();
-builder.Services.AddSingleton<ILetsEncryptService, LetsEncryptCertificateService>();
-builder.Services.AddHostedService<LetsEncryptRenewalService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -142,6 +153,13 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddSingleton<TrueNasOptionsProvider>();
 builder.Services.AddSingleton<ITrueNasClient, TrueNasClient>();
+builder.Services.AddSingleton<ITrueNasAdminAuthenticator, TrueNasAdminAuthenticator>();
+builder.Services.AddHttpClient<INginxProxyManagerClient, NginxProxyManagerClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddSingleton<NginxDetectionService>();
+builder.Services.AddTransient<NginxProxyManagerService>();
 builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
@@ -152,10 +170,9 @@ var app = builder.Build();
 
 // Resolve options before accepting traffic so missing or unsafe secrets fail fast.
 var mcpOptions = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
-_ = app.Services.GetRequiredService<IOptions<LetsEncryptOptions>>().Value;
 _ = app.Services.GetRequiredService<IApiKeyService>();
+_ = app.Services.GetRequiredService<IAdminCredentialService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
-_ = app.Services.GetRequiredService<ILetsEncryptService>();
 _ = app.Services.GetRequiredService<TrueNasOptionsProvider>();
 var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
 if (mcpAccess.AllowHttpMcp)
@@ -172,6 +189,17 @@ if (mcpAccess.Lockdown)
 {
     app.Logger.LogWarning("MCP lockdown is active. All MCP calls will be rejected until the lockdown is lifted in the admin page.");
 }
+else if (mcpAccess.AutoLockdownMinutes is { } autoLockdownMinutes)
+{
+    app.Logger.LogInformation(
+        "MCP auto-lockdown is set to {AutoLockdownMinutes} minutes. Next automatic lockdown: {AutoLockdownAtUtc:O}.",
+        autoLockdownMinutes,
+        mcpAccess.AutoLockdownAtUtc);
+}
+else
+{
+    app.Logger.LogInformation("MCP auto-lockdown is disabled; MCP will stay on until locked down manually.");
+}
 
 if (mcpOptions.LocalMcpHttpPort > 0 || mcpOptions.LocalAdminHttpPort > 0)
 {
@@ -185,8 +213,18 @@ var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
     var setupCode = firstRun.SetupCode ?? string.Empty;
-    app.Logger.LogWarning("First-run setup is required. Open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}", SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
-    app.Logger.LogWarning("Or open this HTTPS setup URL: {SetupUrl}", SetupUrlBuilder.Build(app.Configuration, setupCode));
+    app.Logger.LogWarning(
+        """
+
+        ================================================================================
+        FIRST-RUN SETUP REQUIRED
+        Open this HTTPS setup URL: {SetupUrl}
+        Or open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}
+        ================================================================================
+
+        """,
+        SetupUrlBuilder.Build(app.Configuration, setupCode),
+        SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
 }
 
 var trueNasOptions = app.Services.GetRequiredService<TrueNasOptionsProvider>().Current;
@@ -233,6 +271,37 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
 
+// Nginx Proxy Manager custom location /mcp-admin forwards the admin UI unchanged to
+// the admin-only local port. Redirect the bare prefix into the admin pages, then
+// treat /mcp-admin as the admin UI path base so forms, links, and assets stay under it.
+// Applying the path base before the local-port gate ensures /mcp-admin/mcp is still
+// rejected on the admin-only listener.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    if (path == "/mcp-admin" || path == "/mcp-admin/")
+    {
+        var localPortKind = LocalHttpPortRouting.GetKind(
+            context,
+            context.RequestServices.GetRequiredService<IOptions<McpOptions>>().Value);
+        if (context.Request.IsHttps || localPortKind == LocalHttpPortKind.Admin)
+        {
+            context.Response.Redirect("/mcp-admin/Admin/Keys");
+            return;
+        }
+    }
+
+    await next();
+});
+app.UsePathBase("/mcp-admin");
+app.UseMiddleware<LocalHttpPortGateMiddleware>();
+app.UseMiddleware<PlaintextRequestGateMiddleware>();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
 app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";
@@ -247,14 +316,6 @@ app.Use(async (context, next) =>
 
     await next();
 });
-
-app.UseMiddleware<LocalHttpPortGateMiddleware>();
-app.UseMiddleware<PlaintextRequestGateMiddleware>();
-
-if (!app.Environment.IsDevelopment())
-{
-    app.UseHsts();
-}
 
 app.Use(async (context, next) =>
 {
@@ -277,17 +338,16 @@ app.Use(async (context, next) =>
         }
 
         if (!path.StartsWithSegments("/Setup") && !path.StartsWithSegments("/css") &&
-            !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live") &&
-            !path.StartsWithSegments("/.well-known/acme-challenge"))
+            !path.StartsWithSegments("/js") && !path.StartsWithSegments("/health/live"))
         {
             var setupCode = Uri.EscapeDataString(setup.SetupCode ?? string.Empty);
-            context.Response.Redirect($"/Setup?code={setupCode}");
+            context.Response.Redirect($"{context.Request.PathBase}/Setup?code={setupCode}");
             return;
         }
     }
     else if (path.StartsWithSegments("/Setup"))
     {
-        context.Response.Redirect("/Admin/Login");
+        context.Response.Redirect($"{context.Request.PathBase}/Admin/Login");
         return;
     }
 
@@ -301,10 +361,6 @@ app.UseMiddleware<ActivityMiddleware>();
 app.UseMiddleware<McpAuthenticationGateMiddleware>();
 app.UseAuthorization();
 
-app.MapGet("/.well-known/acme-challenge/{token}", (string token, LetsEncryptChallengeStore challenges) =>
-    challenges.TryGetValue(token, out var keyAuthorization)
-        ? Results.Text(keyAuthorization, "text/plain")
-        : Results.NotFound()).AllowAnonymous();
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" })).AllowAnonymous();
 app.MapGet("/", () => Results.Ok(new
@@ -315,7 +371,7 @@ app.MapGet("/", () => Results.Ok(new
     authentication = "Bearer",
     administration = "/Admin/Keys"
 })).RequireAuthorization("McpAccess");
-app.MapGet("/admin", () => Results.Redirect("/Admin/Keys")).RequireAuthorization("WebAdmin");
+app.MapGet("/admin", (HttpContext context) => Results.Redirect($"{context.Request.PathBase}/Admin/Keys")).RequireAuthorization("WebAdmin");
 app.MapRazorPages().RequireRateLimiting("web");
 app.MapMcp("/mcp").RequireRateLimiting("mcp");
 
