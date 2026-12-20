@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using TrueNasAdminMcp.Security;
+using TrueNasAdminMcp.TrueNas;
 using Xunit;
 
 namespace TrueNasAdminMcp.Tests;
@@ -28,14 +29,23 @@ public sealed class FirstRunHttpSetupTests : IClassFixture<FirstRunHttpApplicati
         Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
         Assert.Contains("Unencrypted HTTP setup", setupPage, StringComparison.Ordinal);
         Assert.Contains($"value=\"{setupCode}\"", setupPage, StringComparison.Ordinal);
-        Assert.Contains("value=\"wss://truenas.local/api/current\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("TrueNAS LAN IP address", setupPage, StringComparison.Ordinal);
+        Assert.Contains("TrueNAS API key", setupPage, StringComparison.Ordinal);
+        Assert.Contains("<details class=\"setup-advanced\">", setupPage, StringComparison.Ordinal);
+        Assert.Contains("<summary>Advanced</summary>", setupPage, StringComparison.Ordinal);
+        Assert.Contains("name=\"TrueNasHost\"", setupPage, StringComparison.Ordinal);
+        Assert.Contains("placeholder=\"192.168.1.10\"", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("wss://truenas.local/api/current", setupPage, StringComparison.Ordinal);
+
+        using var setupCss = await httpClient.GetAsync("/css/admin.css", cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, setupCss.StatusCode);
 
         using var postRequest = new HttpRequestMessage(HttpMethod.Post, "/Setup");
         postRequest.Headers.Host = "truenas.local:8081";
         postRequest.Content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["SetupCode"] = setupCode,
-            ["TrueNasUri"] = "wss://truenas.local/api/current",
+            ["TrueNasHost"] = "192.168.1.10",
             ["ApiKey"] = "1-first-run-secret",
             ["AllowInsecureCertificate"] = "true",
             ["ReadOnly"] = "false",
@@ -47,6 +57,16 @@ public sealed class FirstRunHttpSetupTests : IClassFixture<FirstRunHttpApplicati
         Assert.Contains("SETUP COMPLETE", completedPage, StringComparison.Ordinal);
         Assert.Contains("href=\"https://truenas.local:8443/Admin/Login\"", completedPage, StringComparison.Ordinal);
         Assert.StartsWith("tmcp_", WebAdminIntegrationTests.CreatedTokenExpression.Match(completedPage).Groups[1].Value, StringComparison.Ordinal);
+        Assert.Equal(
+            "wss://192.168.1.10/api/current",
+            _factory.Services.GetRequiredService<TrueNasOptionsProvider>().Current.Uri);
+
+        using var completedCss = await httpClient.GetAsync("/css/admin.css", cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completedCss.StatusCode);
+        Assert.Equal("text/css", completedCss.Content.Headers.ContentType?.MediaType);
+
+        using var completedJs = await httpClient.GetAsync("/js/admin.js", cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, completedJs.StatusCode);
 
         using var setupAfter = await httpClient.GetAsync("/Setup", cancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, setupAfter.StatusCode);

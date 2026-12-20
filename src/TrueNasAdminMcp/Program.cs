@@ -213,8 +213,18 @@ var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
     var setupCode = firstRun.SetupCode ?? string.Empty;
-    app.Logger.LogWarning("First-run setup is required. Open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}", SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
-    app.Logger.LogWarning("Or open this HTTPS setup URL: {SetupUrl}", SetupUrlBuilder.Build(app.Configuration, setupCode));
+    app.Logger.LogWarning(
+        """
+
+        ================================================================================
+        FIRST-RUN SETUP REQUIRED
+        Open this HTTPS setup URL: {SetupUrl}
+        Or open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}
+        ================================================================================
+
+        """,
+        SetupUrlBuilder.Build(app.Configuration, setupCode),
+        SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
 }
 
 var trueNasOptions = app.Services.GetRequiredService<TrueNasOptionsProvider>().Current;

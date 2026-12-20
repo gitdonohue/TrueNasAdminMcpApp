@@ -32,7 +32,7 @@ public sealed class FirstRunAutoLockdownSetupTests : IClassFixture<FirstRunIndef
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["SetupCode"] = setupCode,
-            ["TrueNasUri"] = "wss://nas.local/api/current",
+            ["TrueNasHost"] = "nas.local",
             ["ApiKey"] = "1-first-run-secret",
             ["AutoLockdownMinutes"] = string.Empty,
             ["AllowInsecureCertificate"] = "true",

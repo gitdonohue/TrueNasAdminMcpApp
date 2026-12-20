@@ -27,8 +27,7 @@ public sealed class SetupModel : PageModel
     public string SetupCode { get; set; } = string.Empty;
 
     [BindProperty]
-    [Required]
-    public string TrueNasUri { get; set; } = "wss://localhost/api/current";
+    public string TrueNasHost { get; set; } = string.Empty;
 
     [BindProperty]
     [Required]
@@ -55,6 +54,9 @@ public sealed class SetupModel : PageModel
     public bool IsSecureRequest =>
         HttpContext.Request.IsHttps || LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
 
+    public bool AdvancedExpanded =>
+        HasErrors(nameof(SetupCode)) || HasErrors(nameof(AutoLockdownMinutes));
+
     public IActionResult OnGet()
     {
         if (!_firstRun.IsSetupRequired())
@@ -62,11 +64,7 @@ public sealed class SetupModel : PageModel
             return RedirectToPage("/Admin/Login");
         }
 
-        var host = Request.Host.Host;
-        if (!string.IsNullOrWhiteSpace(host) && Uri.CheckHostName(host.Trim('[', ']')) != UriHostNameType.Unknown)
-        {
-            TrueNasUri = $"wss://{host}/api/current";
-        }
+        TrueNasHost = TrueNasEndpoint.FormatIpLiteral(Request.Host.Host) ?? string.Empty;
 
         if (Request.Query.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
         {
@@ -78,6 +76,11 @@ public sealed class SetupModel : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        if (!TrueNasEndpoint.TryBuildUri(TrueNasHost, out var trueNasUri, out var trueNasError))
+        {
+            ModelState.AddModelError(nameof(TrueNasHost), trueNasError!);
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -88,7 +91,7 @@ public sealed class SetupModel : PageModel
             var created = await _firstRun.CompleteAsync(new FirstRunSetupInput
             {
                 SetupCode = SetupCode,
-                TrueNasUri = TrueNasUri,
+                TrueNasUri = trueNasUri,
                 ApiKey = ApiKey,
                 AutoLockdownMinutes = AutoLockdownMinutes,
                 AllowInsecureCertificate = AllowInsecureCertificate,
@@ -126,6 +129,11 @@ public sealed class SetupModel : PageModel
             ApiKey = string.Empty;
             return Page();
         }
+    }
+
+    private bool HasErrors(string key)
+    {
+        return ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0;
     }
 
     private string BuildHttpsAdminUrl()

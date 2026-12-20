@@ -262,6 +262,13 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 .checkbox-row strong { display: block; color: #c7d3e1; font-size: 0.7rem; }
 .checkbox-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.63rem; line-height: 1.45; }
 .setup-card.secret-reveal { display: grid; gap: 15px; margin: 0; }
+.setup-advanced { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--border); }
+.setup-advanced > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-size: 0.7rem; font-weight: 700; list-style: none; }
+.setup-advanced > summary::-webkit-details-marker { display: none; }
+.setup-advanced > summary::before { content: "▸"; color: var(--accent); font-size: 0.62rem; }
+.setup-advanced[open] > summary::before { content: "▾"; }
+.setup-advanced > summary:hover { color: var(--text); }
+.setup-advanced-body .checkbox-row:last-child { margin-bottom: 4px; }
 
 @media (max-width: 1250px) {
   .content-grid { grid-template-columns: 1fr; }
