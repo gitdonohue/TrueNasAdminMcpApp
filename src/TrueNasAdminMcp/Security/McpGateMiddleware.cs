@@ -13,11 +13,12 @@ public sealed class PlaintextRequestGateMiddleware
         _next = next;
     }
 
-    public async Task InvokeAsync(HttpContext context, IMcpAccessPolicy access, IOptions<McpOptions> options)
+    public async Task InvokeAsync(HttpContext context, IMcpAccessPolicy access, IOptions<McpOptions> options, IFirstRunService firstRun)
     {
         if (!context.Request.IsHttps)
         {
-            if (context.Request.Path.StartsWithSegments("/mcp"))
+            var path = context.Request.Path;
+            if (path.StartsWithSegments("/mcp"))
             {
                 // A lockdown takes precedence over the transport policy. Let it reach the
                 // authentication gate so the rejected call is recorded in activity history.
@@ -30,7 +31,13 @@ public sealed class PlaintextRequestGateMiddleware
                     return;
                 }
             }
-            else if (!options.Value.AllowInsecureWebCookies)
+            else if (options.Value.AllowInsecureWebCookies || (firstRun.IsSetupRequired() && IsSetupHttpPath(path)))
+            {
+                // Development override allows the web UI over HTTP. In production, plain HTTP
+                // is allowed only for the first-run setup wizard and its static assets, and
+                // only until setup completes.
+            }
+            else
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
@@ -38,6 +45,12 @@ public sealed class PlaintextRequestGateMiddleware
         }
 
         await _next(context).ConfigureAwait(false);
+    }
+
+    private static bool IsSetupHttpPath(PathString path)
+    {
+        return path == "/" || path.StartsWithSegments("/Setup") ||
+            path.StartsWithSegments("/css") || path.StartsWithSegments("/js");
     }
 }
 

@@ -23,6 +23,9 @@ public sealed class PlaintextWebUiTests : IClassFixture<SecureWebApplicationFact
         using var adminOverHttp = await httpClient.GetAsync("/Admin/Login", cancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, adminOverHttp.StatusCode);
 
+        using var setupOverHttpAfterSetup = await httpClient.GetAsync("/Setup", cancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, setupOverHttpAfterSetup.StatusCode);
+
         using var mcpPost = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
             Content = new StringContent("{}", Encoding.UTF8, "application/json")

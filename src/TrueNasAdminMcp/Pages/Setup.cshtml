@@ -16,6 +16,10 @@
         </ol>
     </section>
     <section class="setup-form-section">
+        @if (!ViewContext.HttpContext.Request.IsHttps)
+        {
+            <div class="alert alert-warning" role="note"><strong>Unencrypted HTTP setup.</strong> This page is available over HTTP only while first-run setup is incomplete. The setup code, TrueNAS API key, and generated administrator token will cross the network unencrypted—use a trusted LAN or prefer the HTTPS setup URL.</div>
+        }
         @if (Model.CreatedToken is not null)
         {
             <div class="setup-card secret-reveal">
@@ -24,8 +28,8 @@
                 <p>Copy this administrator token now. For security, it is stored only as a hash and cannot be displayed again.</p>
                 <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="Administrator bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
                 <code>Authorization: Bearer @Model.CreatedToken</code>
-                <a class="button button-primary button-full" asp-page="/Admin/Login">Continue to administration</a>
-                <p class="form-footnote">MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
+                <a class="button button-primary button-full" href="@Model.AdminUrl">Continue to secure administration</a>
+                <p class="form-footnote">Administration is HTTPS-only. MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
             </div>
         }
         else

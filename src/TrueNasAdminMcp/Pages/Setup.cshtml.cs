@@ -1,7 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
+using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
 
 namespace TrueNasAdminMcp.Pages;
@@ -10,11 +13,13 @@ public sealed class SetupModel : PageModel
 {
     private readonly IFirstRunService _firstRun;
     private readonly IActivityLog _activity;
+    private readonly McpOptions _mcpOptions;
 
-    public SetupModel(IFirstRunService firstRun, IActivityLog activity)
+    public SetupModel(IFirstRunService firstRun, IActivityLog activity, IOptions<McpOptions> mcpOptions)
     {
         _firstRun = firstRun;
         _activity = activity;
+        _mcpOptions = mcpOptions.Value;
     }
 
     [BindProperty]
@@ -42,6 +47,8 @@ public sealed class SetupModel : PageModel
     public string? CreatedToken { get; private set; }
 
     public string? ErrorMessage { get; private set; }
+
+    public string AdminUrl { get; private set; } = "/Admin/Login";
 
     public IActionResult OnGet()
     {
@@ -85,6 +92,9 @@ public sealed class SetupModel : PageModel
             CreatedToken = created.Token;
             SetupCode = string.Empty;
             ApiKey = string.Empty;
+            AdminUrl = HttpContext.Request.IsHttps
+                ? Url.Page("/Admin/Login") ?? "/Admin/Login"
+                : BuildHttpsAdminUrl();
             await _activity.RecordAsync(new ActivityEvent
             {
                 TimestampUtc = DateTimeOffset.UtcNow,
@@ -104,5 +114,20 @@ public sealed class SetupModel : PageModel
             ApiKey = string.Empty;
             return Page();
         }
+    }
+
+    private string BuildHttpsAdminUrl()
+    {
+        var host = Request.Host.Host;
+        if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
+        {
+            host = "localhost";
+        }
+
+        var trimmed = host.Trim('[', ']');
+        var formatted = IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{trimmed}]"
+            : trimmed;
+        return $"https://{formatted}:{_mcpOptions.HttpsPort}/Admin/Login";
     }
 }
