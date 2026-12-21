@@ -13,12 +13,18 @@ public sealed class SetupModel : PageModel
 {
     private readonly IFirstRunService _firstRun;
     private readonly IActivityLog _activity;
+    private readonly ITrueNasEndpointDiscovery _endpointDiscovery;
     private readonly McpOptions _mcpOptions;
 
-    public SetupModel(IFirstRunService firstRun, IActivityLog activity, IOptions<McpOptions> mcpOptions)
+    public SetupModel(
+        IFirstRunService firstRun,
+        IActivityLog activity,
+        ITrueNasEndpointDiscovery endpointDiscovery,
+        IOptions<McpOptions> mcpOptions)
     {
         _firstRun = firstRun;
         _activity = activity;
+        _endpointDiscovery = endpointDiscovery;
         _mcpOptions = mcpOptions.Value;
     }
 
@@ -57,14 +63,16 @@ public sealed class SetupModel : PageModel
     public bool AdvancedExpanded =>
         HasErrors(nameof(SetupCode)) || HasErrors(nameof(AutoLockdownMinutes));
 
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync()
     {
         if (!_firstRun.IsSetupRequired())
         {
             return RedirectToPage("/Admin/Login");
         }
 
-        TrueNasHost = TrueNasEndpoint.FormatIpLiteral(Request.Host.Host) ?? string.Empty;
+        TrueNasHost = await _endpointDiscovery.DiscoverAsync(Request.Host.Host, HttpContext.RequestAborted).ConfigureAwait(false)
+            ?? TrueNasEndpoint.FormatIpLiteral(Request.Host.Host)
+            ?? string.Empty;
 
         if (Request.Query.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
         {

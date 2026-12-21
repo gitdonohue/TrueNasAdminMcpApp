@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.TrueNas;
 
@@ -23,6 +24,8 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
     public virtual bool UseFirstRunConfiguration => false;
 
     public virtual bool AllowInsecureWebCookies => true;
+
+    public virtual string? DiscoveredTrueNasAddress => null;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -51,6 +54,8 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<ITrueNasClient>(TrueNas);
             services.RemoveAll<ITrueNasAdminAuthenticator>();
             services.AddSingleton<ITrueNasAdminAuthenticator>(TrueNasAdminAuth);
+            services.RemoveAll<ITrueNasEndpointDiscovery>();
+            services.AddSingleton<ITrueNasEndpointDiscovery>(new FakeTrueNasEndpointDiscovery(DiscoveredTrueNasAddress));
             ConfigureTestServices(services);
         });
     }
@@ -76,6 +81,21 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
         var client = CreateClient();
         client.BaseAddress = new Uri("http://localhost");
         return client;
+    }
+
+    private sealed class FakeTrueNasEndpointDiscovery : ITrueNasEndpointDiscovery
+    {
+        private readonly string? _address;
+
+        public FakeTrueNasEndpointDiscovery(string? address)
+        {
+            _address = address;
+        }
+
+        public Task<string?> DiscoverAsync(string? requestHost, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_address);
+        }
     }
 
     protected override void Dispose(bool disposing)
