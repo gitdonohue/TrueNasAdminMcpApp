@@ -4,32 +4,32 @@
 # supported). This is the only value you need to edit. Configuration, API key, storage
 # initialization, and setup code are handled in the app.
 # Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
-# Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
-# non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
-# AllowedHosts supplies the public IP: the clickable first-run setup URLs and the TrueNAS
+# The app serves HTTP only. For encrypted remote access, put it behind an HTTPS reverse
+# proxy such as Nginx on this host, then enable Host-only access in the admin UI.
+# Port 8081 is the general HTTP listener for MCP and the admin UI.
+# AllowedHosts supplies the public IP: the clickable first-run setup URL and the TrueNAS
 # WebSocket URI are derived from it automatically.
 # Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps them to the
 # Docker host gateway so the container can reach the TrueNAS WebSocket API on the NAS itself.
 # If the connection still fails, update the IP address in Access keys > TrueNAS connection.
 # Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
-# (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
-# ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
+# (127.0.0.1) for a reverse proxy on the same NAS. Never publish these ports on a LAN/WAN
+# interface; they serve plain HTTP. Turning on Host-only access blocks direct requests from
+# other hosts so only a local reverse proxy can reach the app.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
-      - "8443:8443"
       - "8081:8081"
       - "127.0.0.1:8082:8082"
       - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "https://+:8443;http://+:8081;http://+:8082;http://+:8083"
-      HEALTHCHECK_URL: "https://127.0.0.1:8443/health/live"
+      ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
+      HEALTHCHECK_URL: "http://127.0.0.1:8081/health/live"
       AllowedHosts: "${TRUENAS_PUBLIC_IP:-192.168.0.1};truenas.local;localhost;127.0.0.1"  # CHANGE 192.168.0.1 to your TrueNAS public IP
       Mcp__DataDirectory: "/data"
       Mcp__HttpPort: "8081"
-      Mcp__HttpsPort: "8443"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
     extra_hosts:

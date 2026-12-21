@@ -25,7 +25,6 @@ if (args.Length > 0 && args[0] == "--health-check")
 }
 
 var builder = WebApplication.CreateBuilder(args);
-FirstRunCertificate.EnsureConfigured(builder.Configuration);
 
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
@@ -48,9 +47,7 @@ builder.Services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
         options.Cookie.Name = "truenas-admin-session";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("Mcp:AllowInsecureWebCookies")
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.Cookie.IsEssential = true;
         options.LoginPath = "/Admin/Login";
         options.LogoutPath = "/Admin/Logout";
@@ -126,6 +123,7 @@ builder.Services.AddSingleton<IAdminCredentialService, AdminCredentialService>()
 builder.Services.AddSingleton<IActivityLog, ActivityLog>();
 builder.Services.AddSingleton<IFirstRunService, FirstRunService>();
 builder.Services.AddSingleton<IMcpAccessPolicy, McpAccessPolicy>();
+builder.Services.AddSingleton<HostAddressMatcher>();
 builder.Services.AddHostedService<AutoLockdownService>();
 builder.Services.AddSingleton<IConfigureOptions<KestrelServerOptions>, ConfigureKestrelOptions>();
 builder.Services.AddRateLimiter(options =>
@@ -176,9 +174,13 @@ _ = app.Services.GetRequiredService<IAdminCredentialService>();
 _ = app.Services.GetRequiredService<IActivityLog>();
 _ = app.Services.GetRequiredService<TrueNasOptionsProvider>();
 var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
-if (mcpAccess.AllowHttpMcp)
+if (mcpAccess.HostOnly)
 {
-    app.Logger.LogWarning("Unencrypted HTTP MCP access is enabled. Use it only on a trusted network.");
+    app.Logger.LogInformation("Host-only access is enabled. Only requests from this host or its local reverse proxy are accepted.");
+}
+else
+{
+    app.Logger.LogWarning("Host-only access is disabled. Put this app behind an HTTPS reverse proxy such as Nginx and enable host-only access in the admin UI.");
 }
 
 if (mcpAccess.AllowAnonymousMcp)
@@ -219,13 +221,11 @@ if (firstRun.IsSetupRequired())
 
         ================================================================================
         FIRST-RUN SETUP REQUIRED
-        Open this HTTPS setup URL: {SetupUrl}
-        Or open this HTTP setup URL (available only until setup completes): {HttpSetupUrl}
+        Open this setup URL: {SetupUrl}
         ================================================================================
 
         """,
-        SetupUrlBuilder.Build(app.Configuration, setupCode),
-        SetupUrlBuilder.BuildHttp(app.Configuration, setupCode));
+        SetupUrlBuilder.Build(app.Configuration, setupCode));
 }
 
 var trueNasOptions = app.Services.GetRequiredService<TrueNasOptionsProvider>().Current;
@@ -266,11 +266,23 @@ app.Use(async (context, next) =>
     }
 });
 
-// Trust forwarding headers only from the default loopback proxies used by the local TLS reverse-proxy deployment.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// Trust forwarding headers only from local proxies (loopback and the Docker host gateway).
+// Host-only access is evaluated against the direct peer address before forwarded headers rewrite it.
+var hostAddressMatcher = app.Services.GetRequiredService<HostAddressMatcher>();
+var forwardedHeaders = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+};
+foreach (var localAddress in hostAddressMatcher.GetLocalAddresses())
+{
+    if (!forwardedHeaders.KnownProxies.Contains(localAddress))
+    {
+        forwardedHeaders.KnownProxies.Add(localAddress);
+    }
+}
+
+app.UseMiddleware<HostOnlyGateMiddleware>();
+app.UseForwardedHeaders(forwardedHeaders);
 
 // Nginx Proxy Manager custom location /mcp-admin forwards the admin UI unchanged to
 // the admin-only local port. Redirect the bare prefix into the admin pages, then
@@ -282,26 +294,14 @@ app.Use(async (context, next) =>
     var path = context.Request.Path;
     if (path == "/mcp-admin" || path == "/mcp-admin/")
     {
-        var localPortKind = LocalHttpPortRouting.GetKind(
-            context,
-            context.RequestServices.GetRequiredService<IOptions<McpOptions>>().Value);
-        if (context.Request.IsHttps || localPortKind == LocalHttpPortKind.Admin)
-        {
-            context.Response.Redirect("/mcp-admin/Admin/Keys");
-            return;
-        }
+        context.Response.Redirect("/mcp-admin/Admin/Keys");
+        return;
     }
 
     await next();
 });
 app.UsePathBase("/mcp-admin");
 app.UseMiddleware<LocalHttpPortGateMiddleware>();
-app.UseMiddleware<PlaintextRequestGateMiddleware>();
-
-if (!app.Environment.IsDevelopment())
-{
-    app.UseHsts();
-}
 
 app.Use(async (context, next) =>
 {

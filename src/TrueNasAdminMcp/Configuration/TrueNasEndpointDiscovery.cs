@@ -71,7 +71,6 @@ public sealed class TrueNasEndpointDiscovery : ITrueNasEndpointDiscovery, IDispo
         var excludedPorts = new HashSet<int>
         {
             options.HttpPort,
-            options.HttpsPort,
             options.LocalMcpHttpPort,
             options.LocalAdminHttpPort
         };

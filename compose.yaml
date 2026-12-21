@@ -17,7 +17,6 @@ services:
       Mcp__DataDirectory: "/data"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
-      Mcp__AllowInsecureWebCookies: "true"
       TrueNas__Uri: "${TRUENAS_URI:?Set TRUENAS_URI in .env}"
       TrueNas__ApiKey: "${TRUENAS_API_KEY:?Set TRUENAS_API_KEY in .env}"
       TrueNas__AllowInsecureCertificate: "${TRUENAS_ALLOW_INSECURE_CERTIFICATE:-false}"

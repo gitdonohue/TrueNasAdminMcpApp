@@ -23,20 +23,19 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
 
     public virtual bool UseFirstRunConfiguration => false;
 
-    public virtual bool AllowInsecureWebCookies => true;
+    public virtual string EnvironmentName => "Development";
 
     public virtual string? DiscoveredTrueNasAddress => null;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        builder.UseEnvironment(EnvironmentName);
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             var settings = new Dictionary<string, string?>
             {
                 ["AllowedHosts"] = "*",
-                ["Mcp:DataDirectory"] = DataDirectory,
-                ["Mcp:AllowInsecureWebCookies"] = AllowInsecureWebCookies ? "true" : "false"
+                ["Mcp:DataDirectory"] = DataDirectory
             };
             if (!UseFirstRunConfiguration)
             {
@@ -72,13 +71,6 @@ public class McpApplicationFactory : WebApplicationFactory<Program>
     public new HttpClient CreateClient(WebApplicationFactoryClientOptions options)
     {
         var client = base.CreateClient(options);
-        client.BaseAddress = new Uri("https://localhost");
-        return client;
-    }
-
-    public HttpClient CreateHttpClient()
-    {
-        var client = CreateClient();
         client.BaseAddress = new Uri("http://localhost");
         return client;
     }

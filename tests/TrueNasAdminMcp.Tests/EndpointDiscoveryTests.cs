@@ -19,9 +19,9 @@ public sealed class EndpointDiscoverySetupTests : IClassFixture<DiscoveredEndpoi
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode!;
-        using var client = _factory.CreateHttpClient();
+        using var client = _factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/Setup?code={Uri.EscapeDataString(setupCode)}");
-        request.Headers.Host = "192.168.0.10:8443";
+        request.Headers.Host = "192.168.0.10:8081";
         using var response = await client.SendAsync(request, cancellationToken);
         var page = await response.Content.ReadAsStringAsync(cancellationToken);
 

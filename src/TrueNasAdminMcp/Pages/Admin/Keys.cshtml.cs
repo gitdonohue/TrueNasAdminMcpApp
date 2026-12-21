@@ -104,7 +104,7 @@ public sealed class KeysModel : PageModel
 
     public string? StatusMessage { get; private set; }
 
-    public bool AllowHttpMcp { get; private set; }
+    public bool HostOnly { get; private set; }
 
     public bool AllowAnonymousMcp { get; private set; }
 
@@ -145,9 +145,7 @@ public sealed class KeysModel : PageModel
 
     public string? LocalAdminConfiguredUsername { get; private set; }
 
-    public string McpHttpsUrl { get; private set; } = string.Empty;
-
-    public string McpHttpUrl { get; private set; } = string.Empty;
+    public string McpUrl { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = string.Empty;
 
@@ -176,10 +174,6 @@ public sealed class KeysModel : PageModel
     public string NginxAdminEndpointUrl { get; private set; } = string.Empty;
 
     public DateTimeOffset? NginxLocationsUpdatedUtc { get; private set; }
-
-    public int HttpPort => _mcpOptions.HttpPort;
-
-    public int HttpsPort => _mcpOptions.HttpsPort;
 
     public int LocalMcpHttpPort => _mcpOptions.LocalMcpHttpPort;
 
@@ -246,20 +240,20 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSetHttpAccessAsync(bool enabled)
+    public async Task<IActionResult> OnPostSetHostOnlyAccessAsync(bool enabled)
     {
-        if (enabled == _accessPolicy.AllowHttpMcp)
+        if (enabled == _accessPolicy.HostOnly)
         {
-            StatusMessage = $"HTTP MCP access is already {(enabled ? "enabled" : "disabled")}.";
+            StatusMessage = $"Host-only access is already {(enabled ? "enabled" : "disabled")}.";
             await LoadStateAsync().ConfigureAwait(false);
             return Page();
         }
 
-        await _accessPolicy.SetHttpAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
+        await _accessPolicy.SetHostOnlyAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
         StatusMessage = enabled
-            ? "HTTP MCP access enabled. Plain HTTP requests to /mcp are now accepted; bearer tokens and tool traffic are unencrypted."
-            : "HTTP MCP access disabled. Plain HTTP requests to /mcp are rejected.";
-        await RecordAsync("Updated", $"HTTP MCP access {(enabled ? "enabled" : "disabled")}.").ConfigureAwait(false);
+            ? "Host-only access enabled. Only requests from this host, loopback, or the Docker host gateway are accepted; connect through your HTTPS reverse proxy."
+            : "Host-only access disabled. Requests from other hosts are accepted under the other access rules.";
+        await RecordAsync("Updated", $"Host-only access {(enabled ? "enabled" : "disabled")}.").ConfigureAwait(false);
         await LoadStateAsync().ConfigureAwait(false);
         return Page();
     }
@@ -614,7 +608,7 @@ public sealed class KeysModel : PageModel
     private async Task LoadStateAsync()
     {
         Keys = _apiKeys.GetKeys();
-        AllowHttpMcp = _accessPolicy.AllowHttpMcp;
+        HostOnly = _accessPolicy.HostOnly;
         AllowAnonymousMcp = _accessPolicy.AllowAnonymousMcp;
         Lockdown = _accessPolicy.Lockdown;
         AutoLockdownMinutes = _accessPolicy.AutoLockdownMinutes;
@@ -660,12 +654,21 @@ public sealed class KeysModel : PageModel
             host = "localhost";
         }
 
+        var scheme = Request.Scheme;
         var formattedHost = FormatHost(host);
-        var isLocalAdminProxy = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
-        var httpsHost = Request.IsHttps || isLocalAdminProxy ? Request.Host.Value : $"{formattedHost}:{_mcpOptions.HttpsPort}";
-        McpHttpsUrl = $"https://{httpsHost}/mcp";
-        McpHttpUrl = $"http://{formattedHost}:{_mcpOptions.HttpPort}/mcp";
-        AdminUrl = $"https://{httpsHost}{Request.PathBase}/Admin/Keys";
+        var localKind = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions);
+        var endpointHost = Request.Host.Value;
+        if (Request.Host.Port is { } hostPort && localKind != LocalHttpPortKind.None &&
+            hostPort == HttpContext.Connection.LocalPort)
+        {
+            // Direct access to a dedicated local-only port: advertise the main listener instead.
+            endpointHost = $"{formattedHost}:{_mcpOptions.HttpPort}";
+        }
+
+        var origin = $"{scheme}://{Request.Host.Value}";
+        var endpointOrigin = $"{scheme}://{endpointHost}";
+        McpUrl = $"{endpointOrigin}/mcp";
+        AdminUrl = $"{origin}{Request.PathBase}/Admin/Keys";
     }
 
     private async Task LoadNginxStateAsync()

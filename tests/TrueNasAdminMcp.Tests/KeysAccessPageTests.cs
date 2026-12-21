@@ -15,7 +15,7 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
     }
 
     [Fact]
-    public async Task AdministratorCanToggleHttpAndAnonymousAccessFromKeysPage()
+    public async Task AdministratorCanToggleHostOnlyAndAnonymousAccessFromKeysPage()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = _factory.CreateClient();
@@ -26,14 +26,20 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
             ["__RequestVerificationToken"] = WebAdminIntegrationTests.GetAntiforgeryToken(login)
         }), cancellationToken);
         var page = await loginResponse.Content.ReadAsStringAsync(cancellationToken);
+        var policy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
 
-        page = await PostToggleAsync(client, page, "SetHttpAccess", true, cancellationToken);
-        Assert.Contains("HTTP MCP access enabled", page, StringComparison.Ordinal);
-        Assert.True(_factory.Services.GetRequiredService<IMcpAccessPolicy>().AllowHttpMcp);
+        Assert.Contains("Protect remote access with HTTPS", page, StringComparison.Ordinal);
+        Assert.Contains("Host-only access", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Non-HTTPS MCP access", page, StringComparison.Ordinal);
 
-        page = await PostToggleAsync(client, page, "SetHttpAccess", false, cancellationToken);
-        Assert.Contains("HTTP MCP access disabled", page, StringComparison.Ordinal);
-        Assert.False(_factory.Services.GetRequiredService<IMcpAccessPolicy>().AllowHttpMcp);
+        page = await PostToggleAsync(client, page, "SetHostOnlyAccess", true, cancellationToken);
+        Assert.Contains("Host-only access enabled", page, StringComparison.Ordinal);
+        Assert.Contains("Host-only access is enabled", page, StringComparison.Ordinal);
+        Assert.True(policy.HostOnly);
+
+        page = await PostToggleAsync(client, page, "SetHostOnlyAccess", false, cancellationToken);
+        Assert.Contains("Host-only access disabled", page, StringComparison.Ordinal);
+        Assert.False(policy.HostOnly);
 
         page = await PostToggleAsync(client, page, "SetAnonymousAccess", true, cancellationToken);
         Assert.Contains("Anonymous MCP access enabled", page, StringComparison.Ordinal);
@@ -46,7 +52,6 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
         page = await PostToggleAsync(client, page, "SetLockdown", true, cancellationToken);
         Assert.Contains("MCP lockdown enabled", page, StringComparison.Ordinal);
         Assert.Contains("MCP lockdown is active", page, StringComparison.Ordinal);
-        var policy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
         Assert.True(policy.Lockdown);
         Assert.Null(policy.AutoLockdownAtUtc);
 

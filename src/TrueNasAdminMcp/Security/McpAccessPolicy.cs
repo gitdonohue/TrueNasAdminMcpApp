@@ -5,7 +5,7 @@ using TrueNasAdminMcp.Configuration;
 namespace TrueNasAdminMcp.Security;
 
 public sealed record McpAccessSnapshot(
-    bool AllowHttpMcp,
+    bool HostOnly,
     bool AllowAnonymousMcp,
     bool Lockdown = false,
     int? AutoLockdownMinutes = McpAccessPolicy.DefaultAutoLockdownMinutes,
@@ -13,7 +13,7 @@ public sealed record McpAccessSnapshot(
 
 public interface IMcpAccessPolicy
 {
-    bool AllowHttpMcp { get; }
+    bool HostOnly { get; }
 
     bool AllowAnonymousMcp { get; }
 
@@ -23,7 +23,7 @@ public interface IMcpAccessPolicy
 
     DateTimeOffset? AutoLockdownAtUtc { get; }
 
-    Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default);
+    Task<McpAccessSnapshot> SetHostOnlyAsync(bool enabled, CancellationToken cancellationToken = default);
 
     Task<McpAccessSnapshot> SetAnonymousAsync(bool enabled, CancellationToken cancellationToken = default);
 
@@ -50,7 +50,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly object _sync = new();
-    private bool _allowHttpMcp;
+    private bool _hostOnly;
     private bool _allowAnonymousMcp;
     private bool _lockdown;
     private int? _autoLockdownMinutes = DefaultAutoLockdownMinutes;
@@ -66,7 +66,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
         Load();
     }
 
-    public bool AllowHttpMcp => _allowHttpMcp;
+    public bool HostOnly => _hostOnly;
 
     public bool AllowAnonymousMcp => _allowAnonymousMcp;
 
@@ -103,9 +103,9 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
         }
     }
 
-    public Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default)
+    public Task<McpAccessSnapshot> SetHostOnlyAsync(bool enabled, CancellationToken cancellationToken = default)
     {
-        return UpdateAsync(() => _allowHttpMcp = enabled, cancellationToken);
+        return UpdateAsync(() => _hostOnly = enabled, cancellationToken);
     }
 
     public Task<McpAccessSnapshot> SetAnonymousAsync(bool enabled, CancellationToken cancellationToken = default)
@@ -317,7 +317,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
     private McpAccessSnapshot CreateSnapshotLocked()
     {
         return new McpAccessSnapshot(
-            _allowHttpMcp,
+            _hostOnly,
             _allowAnonymousMcp,
             _lockdown,
             _autoLockdownMinutes,
@@ -335,7 +335,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
                 var settings = JsonSerializer.Deserialize<PersistedAccessSettings>(File.ReadAllText(_path), SerializerOptions);
                 if (settings is not null)
                 {
-                    _allowHttpMcp = settings.AllowHttpMcp;
+                    _hostOnly = settings.HostOnly;
                     _allowAnonymousMcp = settings.AllowAnonymousMcp;
                     _lockdown = settings.Lockdown;
                     _autoLockdownMinutes = settings.AutoLockdownMinutes is null
@@ -397,7 +397,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
         var temporaryPath = _path + ".tmp";
         var settings = new PersistedAccessSettings
         {
-            AllowHttpMcp = _allowHttpMcp,
+            HostOnly = _hostOnly,
             AllowAnonymousMcp = _allowAnonymousMcp,
             Lockdown = _lockdown,
             AutoLockdownMinutes = _autoLockdownMinutes,
@@ -419,7 +419,7 @@ public sealed class McpAccessPolicy : IMcpAccessPolicy, IDisposable
 
     private sealed class PersistedAccessSettings
     {
-        public bool AllowHttpMcp { get; set; }
+        public bool HostOnly { get; set; }
 
         public bool AllowAnonymousMcp { get; set; }
 

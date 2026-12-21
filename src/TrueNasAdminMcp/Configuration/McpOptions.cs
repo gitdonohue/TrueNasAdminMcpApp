@@ -18,11 +18,7 @@ public sealed class McpOptions
 
     public int ActivityRetention { get; set; } = 5000;
 
-    public bool AllowInsecureWebCookies { get; set; }
-
     public int HttpPort { get; set; } = 8081;
-
-    public int HttpsPort { get; set; } = 8443;
 
     public int LocalMcpHttpPort { get; set; } = 8082;
 

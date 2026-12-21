@@ -23,7 +23,7 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         Assert.Equal(HttpStatusCode.ServiceUnavailable, mcpBeforeSetup.StatusCode);
 
         using var setupRequest = new HttpRequestMessage(HttpMethod.Get, "/Setup?code=setup-query-prefill");
-        setupRequest.Headers.Host = "192.168.1.50:8443";
+        setupRequest.Headers.Host = "192.168.1.50:8081";
         using var setupResponse = await client.SendAsync(setupRequest, TestContext.Current.CancellationToken);
         var setupPage = await setupResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("name=\"TrueNasHost\"", setupPage, StringComparison.Ordinal);
