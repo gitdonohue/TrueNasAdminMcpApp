@@ -51,7 +51,7 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
 
 ## Deploy on TrueNAS SCALE (simple first-run setup)
 
-The quick-start manifest needs **one edit**: replace the example `192.168.0.1` fallback (marked **CHANGE**) in `AllowedHosts` with the actual public IP address of your TrueNAS box, or set `TRUENAS_PUBLIC_IP` in the environment/`.env` when deploying with Compose. The public setup URL and the TrueNAS WebSocket URI are derived automatically from that IP. It needs no shell setup, no token files, and no TLS certificate files. Paste it into TrueNAS, start the app, and finish setup from the browser. The app itself serves HTTP only: for encrypted remote access, put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** in the admin UI. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
+The quick-start manifest needs **two edits** near the top of the file: change `x-truenas-public-ip` to the actual LAN/public IP address of your TrueNAS box, and change `x-truenas-hostname` to your TrueNAS hostname or mDNS name. Both anchors feed `AllowedHosts`, the container's `extra_hosts` mapping, the public setup URL, and the TrueNAS WebSocket URI automatically. It needs no shell setup, no token files, and no TLS certificate files. Paste it into TrueNAS, start the app, and finish setup from the browser. The app itself serves HTTP only: for encrypted remote access, put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** in the admin UI. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
 
 ### 1. Create a TrueNAS API key
 
@@ -60,7 +60,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 ### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), replace the example `192.168.0.1` in `AllowedHosts` with the actual public IP address of your TrueNAS box (or set `TRUENAS_PUBLIC_IP` in the environment/`.env` when deploying with Compose), then paste the manifest into the custom configuration. This is the only value you need to edit.
+2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), change the two clearly marked variables near the top—`x-truenas-public-ip` (actual NAS IP address) and `x-truenas-hostname` (actual NAS hostname/mDNS name)—then paste the manifest into the custom configuration. These are the only values you need to edit; all dependent settings use them automatically.
 3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. The app serves HTTP only and publishes the general HTTP listener on `8081` for MCP and the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. The manifest also publishes dedicated local-only HTTP ports on `127.0.0.1`: `8082` (MCP-only) and `8083` (admin-only) for a reverse proxy such as Nginx on the same host; they are not reachable from the LAN. Put the app behind an HTTPS reverse proxy and enable **Host-only access** in the admin UI so direct requests from other machines are rejected. If host port 8082 or 8083 is already used, change or remove only the host side of that loopback mapping (for example `127.0.0.1:18082:8082`); keep `Mcp__LocalMcpHttpPort`/`Mcp__LocalAdminHttpPort` and the matching `ASPNETCORE_URLS` entry on the container-side port unless you change both together. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If you need a different TrueNAS address later, set it in **Access keys → TrueNAS connection**.
 
 ### 3. Complete setup in the browser
@@ -74,7 +74,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
    ================================================================================
    ```
 
-   The quick-start manifest derives the setup URL from the public IP in `AllowedHosts` (shown above as `203.0.113.10`), so it opens the wizard with that IP prefilled as the TrueNAS connection address.
+   The quick-start manifest derives the setup URL from `x-truenas-public-ip` (shown above as `203.0.113.10`), so it opens the wizard with that IP prefilled as the TrueNAS connection address.
 
 2. Open the setup URL. The wizard is served over HTTP only while first-run setup is incomplete; the page notes that the app serves HTTP only and recommends putting it behind an HTTPS reverse proxy and enabling **Host-only access** in the admin UI. The setup link prefills the one-time setup code.
 
@@ -84,7 +84,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted and `/Setup` redirects to the administrator sign-in page. The MCP endpoint is `http://NAS_HOST:8081/mcp`; the app serves HTTP only, so place it behind an HTTPS reverse proxy such as Nginx for encrypted remote access and enable **Host-only access** so only the host and its local proxy can reach it. For a reverse proxy on the same NAS, the dedicated loopback-only ports expose `http://127.0.0.1:8082/mcp` (MCP only) and `http://127.0.0.1:8083/Admin/Keys` (admin only); see [HTTP-only behind an HTTPS reverse proxy](#http-only-behind-an-https-reverse-proxy).
 
-> The quick-start manifest uses your TrueNAS box's public IP in `AllowedHosts` plus `truenas.local`, `localhost`, and loopback, so the only value you supply is that IP. The app serves HTTP only and is intended for a trusted LAN; put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** before exposing it beyond a trusted LAN. For a hardened pre-provisioned deployment, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) behind a local HTTPS reverse proxy as described below.
+> The quick-start manifest exposes your TrueNAS IP and hostname as two top-level variables plus loopback fallbacks. The app serves HTTP only and is intended for a trusted LAN; put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** before exposing it beyond a trusted LAN. For a hardened pre-provisioned deployment, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) behind a local HTTPS reverse proxy as described below.
 
 ### 4. Optional: use a host dataset instead of a named volume
 
@@ -181,7 +181,7 @@ ports:
 
 When running natively, bind Kestrel directly to loopback (`http://127.0.0.1:8082;http://127.0.0.1:8083`). Never publish ports 8082 or 8083 on a LAN/WAN interface: they serve plain HTTP from the local proxy and expose MCP tokens or administrative traffic unencrypted if reached directly. Admin session cookies follow the request scheme, so they are marked `Secure` when the proxy sends `X-Forwarded-Proto: https`; forwarding headers are trusted only from loopback and local Docker host gateway addresses. After confirming the proxy works, enable **Host-only access** in **Access keys** so direct requests from other machines are rejected. The quick-start manifest includes these loopback mappings; [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) is the hardened pre-provisioned HTTP-only deployment and publishes ports 8081, 8082, and 8083 on `127.0.0.1` only.
 
-Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. In hardened deployments, add the external proxy hostname(s) to `AllowedHosts`; the quick-start manifest uses `*`. Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
+Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. In hardened deployments, add the external proxy hostname(s) to `AllowedHosts` (or `AllowedHostsAdditional__N` entries); the quick-start manifest derives them from its top-level IP and hostname variables. Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
 
 ```nginx
 # MCP: https://mcp.example.com/mcp -> local-only HTTP 127.0.0.1:8082
@@ -300,7 +300,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__HttpPort` | `8081` | HTTP port shown in setup and admin UI URLs |
 | `Mcp__LocalMcpHttpPort` | `8082` | Dedicated local-only HTTP port serving only MCP routes and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
 | `Mcp__LocalAdminHttpPort` | `8083` | Dedicated local-only HTTP port serving only admin UI routes/assets, setup, and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
-| `Mcp__PublicBaseUrl` | empty | Optional public base URL (for example `https://truenas.example.com` behind an HTTPS reverse proxy) used to print the full first-run setup URL in logs. When empty, the first concrete host in `AllowedHosts` is used with `Mcp__HttpPort` (the quick manifest puts the NAS public IP there) |
+| `Mcp__PublicBaseUrl` | empty | Optional public base URL (for example `https://truenas.example.com` behind an HTTPS reverse proxy) used to print the full first-run setup URL in logs. When empty, the first concrete host in the combined `AllowedHosts` list is used with `Mcp__HttpPort` (the quick manifest puts your NAS public IP there) |
 | `Nginx__ForwardHost` | `127.0.0.1` | Default host Nginx Proxy Manager uses to reach this app's local-only ports 8082/8083 when adding custom locations; can be edited and saved in the admin panel |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | Optional API-key owner username for TrueNAS releases that require `auth.login_ex` with a username; leave empty to authenticate with the API key alone |
@@ -318,6 +318,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `TrueNas__MaxQueryResults` | `200` | Maximum default/enforced query limit |
 | `TrueNas__MaxResultCharacters` | `250000` | Truncate larger tool results with guidance to narrow the query |
 | `AllowedHosts` | loopback only | Semicolon-separated MCP listener host names/IPs |
+| `AllowedHostsAdditional__0`, `AllowedHostsAdditional__1`, … | none | Additional allowed hostnames/IPs merged ahead of `AllowedHosts`; the quick-start manifest anchors these to its top-level public IP and hostname variables |
 | `ASPNETCORE_URLS` | `http://+:8081` | HTTP listener URL(s); supplied manifests include the local-only HTTP ports `http://+:8082;http://+:8083` alongside `http://+:8081` |
 | `HEALTHCHECK_URL` | `http://127.0.0.1:8081/health/live` | Loopback URL used by the container health check; health probes are also served on ports 8082 and 8083 |
 

@@ -11,7 +11,8 @@ public static class SetupUrlBuilder
         var baseUrl = configuration["Mcp:PublicBaseUrl"]?.Trim();
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
-            var configuredHost = FindConcreteAllowedHost(configuration["AllowedHosts"]);
+            var allowedHosts = string.Join(';', AllowedHostsConfiguration.GetCombinedHosts(configuration));
+            var configuredHost = FindConcreteAllowedHost(allowedHosts);
             var host = configuredHost is null ? "localhost" : FormatHost(configuredHost);
             baseUrl = $"http://{host}:{httpPort}";
         }

@@ -1,21 +1,32 @@
 # Quick installation: Apps > Discover Apps > Custom App > Install via YAML.
-# IMPORTANT: 192.168.0.1 below is only an example. Replace it with the actual public IP
-# address of your TrueNAS box (or set TRUENAS_PUBLIC_IP in the environment/.env when
-# supported). This is the only value you need to edit. Configuration, API key, storage
-# initialization, and setup code are handled in the app.
-# Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
-# The app serves HTTP only. For encrypted remote access, put it behind an HTTPS reverse
-# proxy such as Nginx on this host, then enable Host-only access in the admin UI.
+#
+# ==============================================================================
+# CHANGE THESE TWO VALUES BEFORE INSTALLING:
+#   x-truenas-public-ip: reachable LAN/public IP address of your TrueNAS box
+#   x-truenas-hostname:  TrueNAS hostname or mDNS name (used for the NAS itself)
+# Everything else in this file derives from these two values.
+# ==============================================================================
+x-truenas-public-ip: &truenas-public-ip "192.168.0.1"
+x-truenas-hostname: &truenas-hostname "truenas.local"
+
+# Configuration, API key, storage initialization, and setup code are handled in
+# the app. Persistent data is kept in a TrueNAS-managed Docker named volume.
+# The app serves HTTP only. For encrypted remote access, put it behind an HTTPS
+# reverse proxy such as Nginx on this host, then enable Host-only access in the
+# admin UI after the proxy works.
 # Port 8081 is the general HTTP listener for MCP and the admin UI.
-# AllowedHosts supplies the public IP: the clickable first-run setup URL and the TrueNAS
-# WebSocket URI are derived from it automatically.
-# Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps them to the
-# Docker host gateway so the container can reach the TrueNAS WebSocket API on the NAS itself.
-# If the connection still fails, update the IP address in Access keys > TrueNAS connection.
-# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
-# (127.0.0.1) for a reverse proxy on the same NAS. Never publish these ports on a LAN/WAN
-# interface; they serve plain HTTP. Turning on Host-only access blocks direct requests from
-# other hosts so only a local reverse proxy can reach the app.
+# The public IP and hostname above are added to AllowedHosts; the setup URL and
+# TrueNAS WebSocket URI are derived automatically from the public IP.
+# Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps
+# the hostname above to the Docker host gateway so the container can reach the
+# TrueNAS WebSocket API on the NAS itself.
+# If the connection still fails, update the IP address in Access keys > TrueNAS
+# connection.
+# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS
+# loopback (127.0.0.1) for a reverse proxy on the same NAS. Never publish these
+# ports on a LAN/WAN interface; they serve plain HTTP. Turning on Host-only
+# access blocks direct requests from other hosts so only a local reverse proxy
+# can reach the app.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
@@ -27,14 +38,17 @@ services:
     environment:
       ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
       HEALTHCHECK_URL: "http://127.0.0.1:8081/health/live"
-      AllowedHosts: "${TRUENAS_PUBLIC_IP:-192.168.0.1};truenas.local;localhost;127.0.0.1"  # CHANGE 192.168.0.1 to your TrueNAS public IP
+      AllowedHosts: "localhost;127.0.0.1"
+      AllowedHostsAdditional__0: *truenas-public-ip
+      AllowedHostsAdditional__1: *truenas-hostname
       Mcp__DataDirectory: "/data"
       Mcp__HttpPort: "8081"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
     extra_hosts:
-      - "truenas.local:host-gateway"
-      - "host.docker.internal:host-gateway"
+      ? *truenas-hostname
+      : host-gateway
+      host.docker.internal: host-gateway
     volumes:
       - truenas-admin-mcp-data:/data
     read_only: true

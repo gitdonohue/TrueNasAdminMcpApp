@@ -50,6 +50,20 @@ public sealed class SetupUrlBuilderTests
         Assert.Equal("http://localhost:8081/Setup?code=setup-test", SetupUrlBuilder.Build(wildcardHost, "setup-test"));
     }
 
+    [Fact]
+    public void Build_PrefersAdditionalAllowedHostsBeforeLocalHosts()
+    {
+        var configuration = Build(new Dictionary<string, string?>
+        {
+            ["Mcp:HttpPort"] = "8081",
+            ["AllowedHosts"] = "localhost;127.0.0.1",
+            ["AllowedHostsAdditional:0"] = "192.168.1.10",
+            ["AllowedHostsAdditional:1"] = "truenas.local"
+        });
+
+        Assert.Equal("http://192.168.1.10:8081/Setup?code=setup-test", SetupUrlBuilder.Build(configuration, "setup-test"));
+    }
+
     private static IConfiguration Build(Dictionary<string, string?> values)
     {
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();

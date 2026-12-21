@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -26,6 +27,15 @@ if (args.Length > 0 && args[0] == "--health-check")
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddOptions<HostFilteringOptions>()
+    .PostConfigure(options =>
+    {
+        var allowedHosts = AllowedHostsConfiguration.GetCombinedHosts(builder.Configuration);
+        if (allowedHosts.Length > 0)
+        {
+            options.AllowedHosts = allowedHosts;
+        }
+    });
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
     .Configure(OptionsValidation.ValidateMcp);
