@@ -41,6 +41,15 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
         Assert.True(
             System.Text.RegularExpressions.Regex.Count(savedPage, "action=\"/Admin/Login\"") >= 3,
             "All three sign-in forms should post to the default login handler.");
+        var signInForms = System.Text.RegularExpressions.Regex.Matches(
+            savedPage,
+            "<form[^>]*action=\"/Admin/Login\"[^>]*>.*?</form>",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.Equal(3, signInForms.Count);
+        foreach (System.Text.RegularExpressions.Match form in signInForms)
+        {
+            Assert.Contains("__RequestVerificationToken", form.Value, StringComparison.Ordinal);
+        }
         Assert.Equal("wss://192.168.1.99/api/current", provider.Current.Uri);
         Assert.Equal("1-integration-test-key", provider.Current.ApiKey);
 
