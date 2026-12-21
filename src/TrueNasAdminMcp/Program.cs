@@ -186,11 +186,11 @@ _ = app.Services.GetRequiredService<TrueNasOptionsProvider>();
 var mcpAccess = app.Services.GetRequiredService<IMcpAccessPolicy>();
 if (mcpAccess.HostOnly)
 {
-    app.Logger.LogInformation("Host-only access is enabled. Only requests from this host or its local reverse proxy are accepted.");
+    app.Logger.LogInformation("Host-only access is enabled. Only MCP requests from this host or its local reverse proxy are accepted.");
 }
 else
 {
-    app.Logger.LogWarning("Host-only access is disabled. Put this app behind an HTTPS reverse proxy such as Nginx and enable host-only access in the admin UI.");
+    app.Logger.LogWarning("Host-only access is disabled. Put this app behind an HTTPS reverse proxy such as Nginx and enable host-only MCP access in the admin UI.");
 }
 
 if (mcpAccess.AllowAnonymousMcp)

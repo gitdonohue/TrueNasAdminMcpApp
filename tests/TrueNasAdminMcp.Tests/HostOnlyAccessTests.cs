@@ -27,9 +27,10 @@ public sealed class HostOnlyAccessTests
     }
 
     [Fact]
-    public async Task HostOnlyGate_RejectsRemotePeerWhenEnabled()
+    public async Task HostOnlyGate_RejectsRemotePeerForMcpWhenEnabled()
     {
         var context = new DefaultHttpContext();
+        context.Request.Path = "/mcp";
         context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.20");
         context.Response.Body = new MemoryStream();
         var called = false;
@@ -45,7 +46,28 @@ public sealed class HostOnlyAccessTests
         Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
         context.Response.Body.Position = 0;
         using var reader = new StreamReader(context.Response.Body);
-        Assert.Contains("only accepts requests from the host", await reader.ReadToEndAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("only allowed from the host", await reader.ReadToEndAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HostOnlyGate_DoesNotRestrictAdminInterface()
+    {
+        foreach (var path in new[] { "/Admin/Login", "/Admin/Keys", "/mcp-admin/Admin/Keys", "/Setup", "/css/admin.css", "/health/live" })
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Path = path;
+            context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.20");
+            var called = false;
+            var gate = new HostOnlyGateMiddleware(_ =>
+            {
+                called = true;
+                return Task.CompletedTask;
+            });
+
+            await gate.InvokeAsync(context, new FakePolicy(hostOnly: true), new HostAddressMatcher(() => Array.Empty<IPAddress>()));
+
+            Assert.True(called, $"Expected {path} to be allowed.");
+        }
     }
 
     [Fact]
@@ -58,6 +80,7 @@ public sealed class HostOnlyAccessTests
         })
         {
             var context = new DefaultHttpContext();
+            context.Request.Path = "/mcp";
             context.Connection.RemoteIpAddress = remoteAddress;
             var called = false;
             var gate = new HostOnlyGateMiddleware(_ =>
@@ -148,7 +171,7 @@ public sealed class HostOnlyAccessIntegrationTests : IClassFixture<HostOnlyAcces
     }
 
     [Fact]
-    public async Task EnablingHostOnlyViaAdminPage_BlocksRemoteAdminAndMcpRequests()
+    public async Task EnablingHostOnlyViaAdminPage_BlocksRemoteMcpButNotAdminRequests()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = _factory.CreateClient();
@@ -159,7 +182,7 @@ public sealed class HostOnlyAccessIntegrationTests : IClassFixture<HostOnlyAcces
             ["__RequestVerificationToken"] = WebAdminIntegrationTests.GetAntiforgeryToken(loginPage)
         }), cancellationToken);
         var keysPage = await loginResponse.Content.ReadAsStringAsync(cancellationToken);
-        Assert.Contains("Protect remote access with HTTPS", keysPage, StringComparison.Ordinal);
+        Assert.Contains("Protect remote MCP access with HTTPS", keysPage, StringComparison.Ordinal);
 
         using var enableResponse = await client.PostAsync("/Admin/Keys?handler=SetHostOnlyAccess", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -175,7 +198,10 @@ public sealed class HostOnlyAccessIntegrationTests : IClassFixture<HostOnlyAcces
         remoteClient.DefaultRequestHeaders.Add("X-Test-Remote-Address", "203.0.113.20");
 
         using var remoteAdmin = await remoteClient.GetAsync("/Admin/Login", cancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, remoteAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, remoteAdmin.StatusCode);
+
+        using var remoteSetup = await remoteClient.GetAsync("/Setup", cancellationToken);
+        Assert.NotEqual(HttpStatusCode.Forbidden, remoteSetup.StatusCode);
 
         using var remoteMcpRequest = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {

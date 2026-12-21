@@ -2,7 +2,7 @@
 # HTTP is bound to NAS loopback ONLY. Port 8081 is the general HTTP listener;
 # port 8082 serves only MCP routes; port 8083 serves only the admin page and its assets.
 # Do not change these to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
-# Enable Host-only access in the admin UI after confirming the reverse proxy works.
+# Enable Host-only access for MCP in the admin UI after confirming the reverse proxy works.
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
