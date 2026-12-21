@@ -63,6 +63,8 @@ public sealed class LoginModel : PageModel
 
     public bool Denied { get; private set; }
 
+    public bool AdvancedOpen { get; private set; }
+
     public IActionResult OnGet()
     {
         Denied = Request.Query["denied"] == "1";
@@ -73,6 +75,7 @@ public sealed class LoginModel : PageModel
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
         TrueNasHost = TrueNasEndpoint.FormatHostAddress(_trueNasOptions.Current.Uri);
+        AdvancedOpen = !string.IsNullOrWhiteSpace(ApiKey) || !string.IsNullOrWhiteSpace(Token);
 
         if (!string.IsNullOrWhiteSpace(ApiKey))
         {
