@@ -31,6 +31,16 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
         var savedPage = await PostHostAsync(client, loginPage, "192.168.1.99", cancellationToken);
         Assert.Contains("TrueNAS IP address saved", savedPage, StringComparison.Ordinal);
         Assert.Contains("value=\"192.168.1.99\"", savedPage, StringComparison.Ordinal);
+        Assert.Contains("action=\"/Admin/Login\"", savedPage, StringComparison.Ordinal);
+        var primaryForm = System.Text.RegularExpressions.Regex.Match(
+            savedPage,
+            "<form[^>]*\"login-card\"[^>]*>").Value;
+        Assert.NotEqual(string.Empty, primaryForm);
+        Assert.Contains("action=\"/Admin/Login\"", primaryForm, StringComparison.Ordinal);
+        Assert.DoesNotContain("handler=", primaryForm, StringComparison.Ordinal);
+        Assert.True(
+            System.Text.RegularExpressions.Regex.Count(savedPage, "action=\"/Admin/Login\"") >= 3,
+            "All three sign-in forms should post to the default login handler.");
         Assert.Equal("wss://192.168.1.99/api/current", provider.Current.Uri);
         Assert.Equal("1-integration-test-key", provider.Current.ApiKey);
 

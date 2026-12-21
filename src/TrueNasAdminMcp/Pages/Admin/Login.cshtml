@@ -15,7 +15,7 @@
     </section>
     <section class="login-form-panel">
         <div class="login-stack">
-            <form method="post" class="login-card">
+            <form method="post" action="@Url.Content("~/Admin/Login")" class="login-card">
                 <span class="eyebrow">ADMINISTRATOR ACCESS</span>
                 <h2>Sign in with TrueNAS</h2>
                 <p class="muted">Use your TrueNAS system administrator username and password.</p>
@@ -43,7 +43,7 @@
                     <section class="login-card login-card-secondary" aria-labelledby="truenas-api-key-heading">
                         <h3 id="truenas-api-key-heading">Use a TrueNAS user API key</h3>
                         <p class="muted">Sign in with an API key belonging to a TrueNAS administrator account. Enter the key owner's username if this TrueNAS version needs it.</p>
-                        <form method="post">
+                        <form method="post" action="@Url.Content("~/Admin/Login")">
                             <label asp-for="ApiKeyUsername">TrueNAS username (optional)</label>
                             <input asp-for="ApiKeyUsername" autocomplete="username" spellcheck="false" placeholder="API key owner" aria-label="TrueNAS API key owner username" />
                             <label asp-for="ApiKey">TrueNAS API key</label>
@@ -58,7 +58,7 @@
                     <section class="login-card login-card-secondary" aria-labelledby="bearer-key-heading">
                         <h3 id="bearer-key-heading">Use an app recovery key instead</h3>
                         <p class="muted">App administrator bearer keys and bootstrap tokens still work for recovery and automation when TrueNAS is unavailable.</p>
-                        <form method="post">
+                        <form method="post" action="@Url.Content("~/Admin/Login")">
                             <label for="Token">App recovery key</label>
                             <div class="password-field">
                                 <input asp-for="Token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your app bearer token" aria-label="App recovery key" />
