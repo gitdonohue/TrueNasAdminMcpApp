@@ -60,6 +60,26 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
         {
             _factory.TrueNasAdminAuth.PasswordHandler = null;
         }
+
+        _factory.TrueNasAdminAuth.PasswordHandler = (_, _) => TrueNasAdminAuthResult.Failure(
+            TrueNasAdminAuthOutcome.Unavailable,
+            "Timed out connecting to TrueNAS at wss://192.168.0.10/api/current after 15 seconds.");
+        try
+        {
+            using var failedClient = _factory.CreateClient(new() { AllowAutoRedirect = false });
+            var failedLoginPage = await failedClient.GetStringAsync("/Admin/Login", cancellationToken);
+            using var failedLogin = await AdminPasswordIntegrationTests.PostLoginAsync(
+                failedClient, "truenas-admin", "nas-password", failedLoginPage, cancellationToken);
+            var failedPage = await failedLogin.Content.ReadAsStringAsync(cancellationToken);
+            Assert.Contains(
+                "Timed out connecting to TrueNAS at wss://192.168.0.10/api/current after 15 seconds.",
+                failedPage,
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            _factory.TrueNasAdminAuth.PasswordHandler = null;
+        }
     }
 
     private static async Task<string> PostHostAsync(
