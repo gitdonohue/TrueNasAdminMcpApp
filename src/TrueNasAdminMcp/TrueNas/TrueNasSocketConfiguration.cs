@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Security;
 using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
@@ -7,6 +8,75 @@ namespace TrueNasAdminMcp.TrueNas;
 
 internal static class TrueNasSocketConfiguration
 {
+    internal const string DefaultSniHost = "truenas.local";
+
+    public static async Task<ClientWebSocket> ConnectAsync(
+        TrueNasOptions options,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var uri = new Uri(options.Uri);
+        var socket = CreateSocket(options, logger);
+        try
+        {
+            await socket.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+            return socket;
+        }
+        catch (Exception exception) when (ShouldRetryUsingSniHost(uri, exception))
+        {
+            socket.Dispose();
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+
+        var fallbackUri = new UriBuilder(uri) { Host = DefaultSniHost }.Uri;
+        logger.LogInformation(
+            "TrueNAS rejected the TLS handshake for IP address {Host} without a recognized SNI name; retrying via {SniHost}.",
+            uri.Host,
+            DefaultSniHost);
+        var fallback = CreateSocket(options, logger);
+        try
+        {
+            await fallback.ConnectAsync(fallbackUri, cancellationToken).ConfigureAwait(false);
+            return fallback;
+        }
+        catch
+        {
+            fallback.Dispose();
+            throw;
+        }
+    }
+
+    private static ClientWebSocket CreateSocket(TrueNasOptions options, ILogger logger)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
+        ConfigureTls(socket.Options, options, logger);
+        return socket;
+    }
+
+    private static bool ShouldRetryUsingSniHost(Uri uri, Exception exception)
+    {
+        if (!IPAddress.TryParse(uri.Host.Trim('[', ']'), out _))
+        {
+            return false;
+        }
+
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("unrecognized name", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static void ConfigureTls(ClientWebSocketOptions socketOptions, TrueNasOptions options, ILogger logger)
     {
         if (options.AllowInsecureCertificate)
