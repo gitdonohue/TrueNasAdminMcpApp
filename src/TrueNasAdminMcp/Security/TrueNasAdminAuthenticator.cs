@@ -175,31 +175,19 @@ public sealed class TrueNasAdminAuthenticator : ITrueNasAdminAuthenticator
 
     private async Task<ClientWebSocket> ConnectAsync(TrueNasOptions options, CancellationToken cancellationToken)
     {
-        var socket = new ClientWebSocket();
-        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-        socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-        TrueNasSocketConfiguration.ConfigureTls(socket.Options, options, _logger);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.ConnectTimeoutSeconds));
-            await socket.ConnectAsync(new Uri(options.Uri), timeout.Token).ConfigureAwait(false);
-            return socket;
+            return await TrueNasSocketConfiguration.ConnectAsync(options, _logger, timeout.Token).ConfigureAwait(false);
         }
         catch (WebSocketException exception)
         {
-            socket.Dispose();
             throw new WebSocketException(TrueNasSocketConfiguration.BuildConnectionErrorMessage(options.Uri, exception), exception);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            socket.Dispose();
             throw new TimeoutException($"Timed out connecting to TrueNAS at {options.Uri} after {options.ConnectTimeoutSeconds} seconds.", exception);
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
         }
     }
 

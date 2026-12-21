@@ -81,17 +81,13 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                 _connection = null;
             }
 
-            var socket = new ClientWebSocket();
-            socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-            socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-            TrueNasSocketConfiguration.ConfigureTls(socket.Options, options, _logger);
-
-            var connection = new Connection(socket, options.MaxMessageBytes, revision);
+            Connection? connection = null;
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(options.ConnectTimeoutSeconds));
-                await socket.ConnectAsync(new Uri(options.Uri), timeout.Token).ConfigureAwait(false);
+                var socket = await TrueNasSocketConfiguration.ConnectAsync(options, _logger, timeout.Token).ConfigureAwait(false);
+                connection = new Connection(socket, options.MaxMessageBytes, revision);
                 connection.StartReceiving();
                 await AuthenticateAsync(connection, options, timeout.Token).ConfigureAwait(false);
                 _connection = connection;
@@ -105,7 +101,11 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                     _connection = null;
                 }
 
-                await connection.DisposeAsync().ConfigureAwait(false);
+                if (connection is not null)
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                }
+
                 throw new WebSocketException(TrueNasSocketConfiguration.BuildConnectionErrorMessage(options.Uri, exception), exception);
             }
             catch
@@ -115,7 +115,11 @@ public sealed class TrueNasClient : ITrueNasClient, IAsyncDisposable
                     _connection = null;
                 }
 
-                await connection.DisposeAsync().ConfigureAwait(false);
+                if (connection is not null)
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                }
+
                 throw;
             }
         }
