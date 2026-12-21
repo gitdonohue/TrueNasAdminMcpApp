@@ -20,7 +20,7 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
 - Guided first-run web setup, no token files required.
-- Admin-controlled HTTP MCP endpoint, host-only access option for MCP, optional anonymous MCP access, MCP lockdown with an auto-lockdown timer (1 hour by default, or stay on indefinitely), and copyable endpoint URLs.
+- Admin-controlled HTTP MCP endpoint, host-only access option for MCP, optional anonymous MCP access, MCP lockdown with an auto-lockdown timer (1 hour by default, or stay on indefinitely), dynamically managed allowed hostnames, and copyable endpoint URLs.
 - HTTP-only listeners with dedicated loopback-only ports for MCP and the admin UI behind an HTTPS reverse proxy such as Nginx, host-only MCP access mode, health probes, non-root container, and hardened Compose settings.
 - Optional Nginx Proxy Manager integration: when Nginx is detected running on the TrueNAS box, add `/mcp` and `/mcp-admin` custom locations to an existing proxy host and display the resulting endpoint URLs.
 - Unit tests, authenticated MCP protocol tests, web administration tests, and first-run setup integration tests.
@@ -134,6 +134,7 @@ The **Keys** view can:
 - Optionally set or rotate an app-only **local fallback** username and password for use when TrueNAS is unreachable. Passwords are hashed with PBKDF2-SHA256 (600,000 iterations and a per-credential salt) in `/data/admin-credentials.json`; changing the username or password invalidates that login's older web sessions. Administrator bearer keys and bootstrap tokens remain available for recovery and automation.
 - Show a copyable **MCP URL** derived from the address used to open the admin UI (through an HTTPS reverse proxy it shows the proxy URL).
 - Toggle **host-only access for MCP**: when enabled, MCP requests are accepted only from the host, loopback, or the Docker host gateway. The admin interface is not restricted by this option. Put MCP behind an HTTPS reverse proxy such as Nginx on the same host, then enable this option so direct MCP requests from other machines are rejected. It is off by default; while it is off, the admin page suggests setting up an HTTPS reverse proxy and enabling it. Host-only access persists in `/data/mcp-access.json`.
+- Manage **additional allowed hostnames**: add external reverse-proxy or domain names (for example `truenas-mcp.nanopyro.com`, or wildcards such as `*.example.com`) for the HTTP `Host` header filter. Changes take effect immediately without restarting the app and persist in `/data/allowed-hosts.json`. Hostnames supplied through `AllowedHosts` and `AllowedHostsAdditional__N` remain accepted alongside them.
 - Toggle **anonymous MCP access**: when enabled, MCP requests with no `Authorization` header use the server's configured TrueNAS permissions. Requests that present an invalid, expired, or revoked token are still rejected.
 - Toggle **MCP lockdown**: when enabled, every MCP request is rejected with HTTP 503 and the message `MCP access is locked down. Lift the lockdown in the TrueNAS Admin MCP admin page at /Admin/Keys before retrying.` The admin UI remains available so the lockdown can be lifted. Lockdown stays active until lifted manually.
 - Set the **auto-lockdown timer**: MCP automatically locks down after the selected time unlocked (default **1 hour** at first-run setup; presets from 15 minutes to 7 days, or **Infinite** to let MCP stay on until you lock it down manually). A prominent bar at the top of the page shows the live countdown with **Lock down now** and **Add time** buttons; adding time extends the current deadline without changing the saved timer duration. The countdown starts when MCP is unlocked, restarts whenever you lift lockdown or change the timer, and is persisted across restarts. Host-only, anonymous, and lockdown toggles are off by default and persist in `/data/mcp-access.json` with owner-only permissions.
@@ -154,6 +155,7 @@ Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied container
 - `activity.jsonl` - bounded activity history, compacted periodically to the configured retention.
 - `setup.code` - one-time setup code while setup is pending; deleted after completion.
 - `mcp-access.json` - persisted host-only, anonymous-MCP, lockdown, and auto-lockdown timer settings; written owner-only.
+- `allowed-hosts.json` - additional allowed HTTP `Host` names managed from the admin UI; written owner-only.
 - `nginx-proxy-manager.json` - Nginx Proxy Manager admin URL, admin email, forward host, and selected proxy host/endpoints (never the password).
 - `nginx_proxy_manager_password` - Nginx Proxy Manager admin password saved by the admin UI; written owner-only.
 - `dataprotection-keys/` - ASP.NET Core DataProtection key ring used for admin session and antiforgery cookies; persisted so sign-ins and forms survive container restarts and kept owner-only.
@@ -181,7 +183,7 @@ ports:
 
 When running natively, bind Kestrel directly to loopback (`http://127.0.0.1:8082;http://127.0.0.1:8083`). Never publish ports 8082 or 8083 on a LAN/WAN interface: they serve plain HTTP from the local proxy and expose MCP tokens or administrative traffic unencrypted if reached directly. Admin session cookies follow the request scheme, so they are marked `Secure` when the proxy sends `X-Forwarded-Proto: https`; forwarding headers are trusted only from loopback and local Docker host gateway addresses. After confirming the proxy works, enable **Host-only access** in **Access keys** so direct MCP requests from other machines are rejected (the admin interface is not restricted by that option). The quick-start manifest includes these loopback mappings; [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) is the hardened pre-provisioned HTTP-only deployment and publishes ports 8081, 8082, and 8083 on `127.0.0.1` only.
 
-Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. In hardened deployments, add the external proxy hostname(s) to `AllowedHosts` (or `AllowedHostsAdditional__N` entries); the quick-start manifest derives them from its top-level IP and hostname variables. Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
+Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. In hardened deployments, add the external proxy hostname(s) to `AllowedHosts` (or `AllowedHostsAdditional__N` entries) or add them at runtime under **Access keys → Allowed hostnames**; the quick-start manifest derives them from its top-level IP and hostname variables. Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
 
 ```nginx
 # MCP: https://mcp.example.com/mcp -> local-only HTTP 127.0.0.1:8082
@@ -318,7 +320,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `TrueNas__MaxQueryResults` | `200` | Maximum default/enforced query limit |
 | `TrueNas__MaxResultCharacters` | `250000` | Truncate larger tool results with guidance to narrow the query |
 | `AllowedHosts` | loopback only | Semicolon-separated MCP listener host names/IPs |
-| `AllowedHostsAdditional__0`, `AllowedHostsAdditional__1`, … | none | Additional allowed hostnames/IPs merged ahead of `AllowedHosts`; the quick-start manifest anchors these to its top-level public IP and hostname variables |
+| `AllowedHostsAdditional__0`, `AllowedHostsAdditional__1`, … | none | Additional allowed hostnames/IPs merged ahead of `AllowedHosts`; the quick-start manifest anchors these to its top-level public IP and hostname variables. More external proxy hostnames can also be added at runtime under **Access keys → Allowed hostnames**. |
 | `ASPNETCORE_URLS` | `http://+:8081` | HTTP listener URL(s); supplied manifests include the local-only HTTP ports `http://+:8082;http://+:8083` alongside `http://+:8081` |
 | `HEALTHCHECK_URL` | `http://127.0.0.1:8081/health/live` | Loopback URL used by the container health check; health probes are also served on ports 8082 and 8083 |
 

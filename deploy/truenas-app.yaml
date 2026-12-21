@@ -16,7 +16,8 @@ x-truenas-hostname: &truenas-hostname "truenas.local"
 # the admin UI after the proxy works.
 # Port 8081 is the general HTTP listener for MCP and the admin UI.
 # The public IP and hostname above are added to AllowedHosts; the setup URL and
-# TrueNAS WebSocket URI are derived automatically from the public IP.
+# TrueNAS WebSocket URI are derived automatically from the public IP. External
+# reverse-proxy hostnames can also be added at runtime under Access keys > Allowed hostnames.
 # Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps
 # the hostname above to the Docker host gateway so the container can reach the
 # TrueNAS WebSocket API on the NAS itself.
