@@ -36,6 +36,7 @@ public sealed class FirstRunHttpSetupTests : IClassFixture<FirstRunHttpApplicati
         Assert.Contains("name=\"TrueNasHost\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("placeholder=\"192.168.1.10\"", setupPage, StringComparison.Ordinal);
         Assert.DoesNotContain("wss://truenas.local/api/current", setupPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("alert-error", setupPage, StringComparison.Ordinal);
 
         using var setupCss = await httpClient.GetAsync("/css/admin.css", cancellationToken);
         Assert.Equal(HttpStatusCode.OK, setupCss.StatusCode);

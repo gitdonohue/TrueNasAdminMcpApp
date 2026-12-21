@@ -82,7 +82,10 @@
                     </div>
                 </details>
 
-                <div asp-validation-summary="All" class="alert alert-error"></div>
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div asp-validation-summary="All" class="alert alert-error"></div>
+                }
                 <button class="button button-primary button-full" type="submit">Complete setup and create administrator key</button>
             </form>
         }

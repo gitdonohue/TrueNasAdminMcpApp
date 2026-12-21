@@ -188,6 +188,9 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 
 .alert { margin-bottom: 18px; padding: 12px 15px; border: 1px solid; border-radius: 8px; font-size: 0.75rem; line-height: 1.5; }
 .alert:empty { display: none; }
+.alert.validation-summary-valid { display: none; }
+.alert ul { margin: 0; padding-left: 18px; }
+.alert li + li { margin-top: 4px; }
 .alert-error { border-color: rgba(255, 125, 137, 0.25); color: #ffb0b7; background: var(--danger-soft); }
 .alert-success { border-color: rgba(53, 212, 173, 0.25); color: #8ce6ce; background: var(--accent-soft); }
 .alert-warning { border-color: rgba(245, 197, 106, 0.25); color: #f5d999; background: rgba(245, 197, 106, 0.08); }
