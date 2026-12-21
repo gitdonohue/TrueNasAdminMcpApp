@@ -204,7 +204,9 @@ public sealed class LoginModel : PageModel
             TrueNasAdminAuthOutcome.OtpRequired => "This TrueNAS account requires a one-time password (two-factor authentication). Sign in with a TrueNAS API key or an app recovery key instead.",
             TrueNasAdminAuthOutcome.CredentialExpired => "This TrueNAS account password is expired and must be changed before signing in.",
             TrueNasAdminAuthOutcome.Redirected => "TrueNAS redirected authentication to another server. Sign in there or use an app recovery key.",
-            TrueNasAdminAuthOutcome.Unavailable => "Unable to verify your TrueNAS credentials because TrueNAS could not be reached. Sign in with an app administrator recovery key or check the TrueNAS connection settings.",
+            TrueNasAdminAuthOutcome.Unavailable => WithDetail(
+                "Unable to verify your TrueNAS credentials because TrueNAS could not be reached. Sign in with an app administrator recovery key or check the TrueNAS connection settings.",
+                result.Detail),
             _ => "The username or password is incorrect."
         };
         await RecordLoginAsync("Failed", TrueNasAdminAuthenticator.SessionKeyId, Truncate(submittedUsername, 80)).ConfigureAwait(false);
@@ -242,7 +244,9 @@ public sealed class LoginModel : PageModel
             TrueNasAdminAuthOutcome.CredentialExpired => "The TrueNAS API key is expired or revoked.",
             TrueNasAdminAuthOutcome.OtpRequired => "This TrueNAS account requires two-factor authentication. Sign in with an app recovery key instead.",
             TrueNasAdminAuthOutcome.Redirected => "TrueNAS redirected authentication to another server. Sign in there or use an app recovery key.",
-            TrueNasAdminAuthOutcome.Unavailable => "Unable to verify the TrueNAS API key because TrueNAS could not be reached. Use an app administrator recovery key or check the TrueNAS connection settings.",
+            TrueNasAdminAuthOutcome.Unavailable => WithDetail(
+                "Unable to verify the TrueNAS API key because TrueNAS could not be reached. Use an app administrator recovery key or check the TrueNAS connection settings.",
+                result.Detail),
             _ => "The TrueNAS API key could not be verified."
         };
         await RecordLoginAsync("Failed", TrueNasAdminAuthenticator.SessionKeyId, Truncate(owner.Length > 0 ? owner : "TrueNAS API key", 80)).ConfigureAwait(false);
@@ -272,6 +276,11 @@ public sealed class LoginModel : PageModel
             Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Token)))));
         Token = string.Empty;
         return await CompleteSignInAsync(identity, key.Id, key.Name, returnUrl).ConfigureAwait(false);
+    }
+
+    private static string WithDetail(string message, string? detail)
+    {
+        return string.IsNullOrWhiteSpace(detail) ? message : $"{message} Details: {detail}";
     }
 
     private static ClaimsIdentity CreateTrueNasIdentity(string username, string mechanism)
