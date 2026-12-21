@@ -19,6 +19,7 @@ public sealed class LoginModel : PageModel
     private readonly ITrueNasAdminAuthenticator _trueNasAuthenticator;
     private readonly IActivityLog _activity;
     private readonly TrueNasOptionsProvider _trueNasOptions;
+    private readonly ITrueNasEndpointDiscovery _endpointDiscovery;
     private readonly McpOptions _mcpOptions;
 
     public LoginModel(
@@ -27,6 +28,7 @@ public sealed class LoginModel : PageModel
         ITrueNasAdminAuthenticator trueNasAuthenticator,
         IActivityLog activity,
         TrueNasOptionsProvider trueNasOptions,
+        ITrueNasEndpointDiscovery endpointDiscovery,
         IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
@@ -34,6 +36,7 @@ public sealed class LoginModel : PageModel
         _trueNasAuthenticator = trueNasAuthenticator;
         _activity = activity;
         _trueNasOptions = trueNasOptions;
+        _endpointDiscovery = endpointDiscovery;
         _mcpOptions = mcpOptions.Value;
     }
 
@@ -65,16 +68,16 @@ public sealed class LoginModel : PageModel
 
     public bool AdvancedOpen { get; private set; }
 
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync()
     {
         Denied = Request.Query["denied"] == "1";
-        TrueNasHost = TrueNasEndpoint.FormatHostAddress(_trueNasOptions.Current.Uri);
+        TrueNasHost = await GetDisplayedTrueNasHostAsync().ConfigureAwait(false);
         return User.Identity?.IsAuthenticated == true ? RedirectToPage("/Admin/Keys") : Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
-        TrueNasHost = TrueNasEndpoint.FormatHostAddress(_trueNasOptions.Current.Uri);
+        TrueNasHost = await GetDisplayedTrueNasHostAsync().ConfigureAwait(false);
         AdvancedOpen = !string.IsNullOrWhiteSpace(ApiKey) || !string.IsNullOrWhiteSpace(Token);
 
         if (!string.IsNullOrWhiteSpace(ApiKey))
@@ -94,6 +97,24 @@ public sealed class LoginModel : PageModel
 
         ErrorMessage = "Enter your TrueNAS username and password, a TrueNAS API key, or an app administrator recovery key.";
         return Page();
+    }
+
+    private async Task<string> GetDisplayedTrueNasHostAsync()
+    {
+        var current = _trueNasOptions.Current;
+        var savedHost = TrueNasEndpoint.FormatHostAddress(current.Uri);
+        var discovered = await _endpointDiscovery.DiscoverAsync(Request.Host.Host, HttpContext.RequestAborted).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(discovered))
+        {
+            return savedHost;
+        }
+
+        if (Uri.TryCreate(current.Uri, UriKind.Absolute, out var savedUri) && savedUri.Port != 443)
+        {
+            return savedHost;
+        }
+
+        return discovered;
     }
 
     public async Task<IActionResult> OnPostSaveTrueNasHostAsync()

@@ -152,6 +152,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddSingleton<TrueNasOptionsProvider>();
+builder.Services.AddSingleton<ITrueNasEndpointDiscovery, TrueNasEndpointDiscovery>();
 builder.Services.AddSingleton<ITrueNasClient, TrueNasClient>();
 builder.Services.AddSingleton<ITrueNasAdminAuthenticator, TrueNasAdminAuthenticator>();
 builder.Services.AddHttpClient<INginxProxyManagerClient, NginxProxyManagerClient>(client =>
