@@ -1,7 +1,8 @@
 # Quick installation: Apps > Discover Apps > Custom App > Install via YAML.
-# Replace CHANGE_ME_PUBLIC_IP with the public IP address of your TrueNAS box; it is the
-# only value you need to edit. Configuration, API key, storage initialization, and setup
-# code are handled in the app.
+# Set TRUENAS_PUBLIC_IP in the environment/.env when supported, or replace the
+# CHANGE_ME_PUBLIC_IP fallback in the anchor below with the public IP address of your
+# TrueNAS box; that is the only value you need to edit. Configuration, API key, storage
+# initialization, and setup code are handled in the app.
 # Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
 # Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
@@ -13,6 +14,7 @@
 # Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
 # (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
 # ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
+x-truenas-public-base-url: &truenas_public_base_url "https://${TRUENAS_PUBLIC_IP:-CHANGE_ME_PUBLIC_IP}:8443"
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
@@ -31,7 +33,7 @@ services:
       Mcp__HttpsPort: "8443"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
-      Mcp__PublicBaseUrl: "https://CHANGE_ME_PUBLIC_IP:8443"
+      Mcp__PublicBaseUrl: *truenas_public_base_url
     extra_hosts:
       - "truenas.local:host-gateway"
       - "host.docker.internal:host-gateway"
