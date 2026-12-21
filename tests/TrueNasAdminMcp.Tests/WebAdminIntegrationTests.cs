@@ -45,8 +45,11 @@ public sealed class WebAdminIntegrationTests : IClassFixture<McpApplicationFacto
 
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
         Assert.Contains("API keys", keysPage, StringComparison.Ordinal);
-        Assert.Contains("value=\"https://localhost/mcp\"", keysPage, StringComparison.Ordinal);
-        Assert.Contains("value=\"http://localhost:8081/mcp\"", keysPage, StringComparison.Ordinal);
+        Assert.Contains("value=\"http://localhost/mcp\"", keysPage, StringComparison.Ordinal);
+        Assert.Contains("Protect remote access with HTTPS", keysPage, StringComparison.Ordinal);
+        Assert.Contains("Host-only access", keysPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("HTTPS ENDPOINT", keysPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Non-HTTPS MCP access", keysPage, StringComparison.Ordinal);
         Assert.Contains("<option value=\"1\">1 day</option>", keysPage, StringComparison.Ordinal);
 
         using var createResponse = await client.PostAsync("/Admin/Keys?handler=Create", new FormUrlEncodedContent(new Dictionary<string, string>

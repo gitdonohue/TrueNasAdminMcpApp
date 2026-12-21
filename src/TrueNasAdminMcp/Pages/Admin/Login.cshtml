@@ -87,7 +87,7 @@
                 <form method="post" asp-page-handler="SaveTrueNasHost">
                     <label asp-for="TrueNasHost">TrueNAS IP address</label>
                     <input asp-for="TrueNasHost" autocomplete="off" spellcheck="false" placeholder="192.168.1.10" aria-label="TrueNAS IP address" />
-                    <p class="form-footnote">The app connects to <code>wss://ADDRESS/api/current</code> automatically. For a custom HTTPS port, enter <code>ADDRESS:PORT</code> (for example <code>192.168.1.10:8443</code>). Saving changes the live TrueNAS connection for all sign-in and MCP calls; only enter an address you trust.</p>
+                    <p class="form-footnote">The app connects to <code>wss://ADDRESS/api/current</code> automatically. For a custom TrueNAS port, enter <code>ADDRESS:PORT</code> (for example <code>192.168.1.10:4443</code>). Saving changes the live TrueNAS connection for all sign-in and MCP calls; only enter an address you trust.</p>
                     <button class="button button-secondary button-full" type="submit">Save TrueNAS IP</button>
                 </form>
             </section>

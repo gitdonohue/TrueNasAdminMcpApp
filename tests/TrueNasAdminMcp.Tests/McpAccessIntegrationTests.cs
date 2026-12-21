@@ -19,39 +19,32 @@ public sealed class McpAccessIntegrationTests : IClassFixture<McpApplicationFact
     }
 
     [Fact]
-    public async Task HttpAndAnonymousAccess_AreEnforcedAndTakeEffectImmediately()
+    public async Task McpWorksOverHttp_AndAnonymousAndLockdownAccessTakeEffectImmediately()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var access = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
-        using var httpsClient = _factory.CreateClient();
-        using var httpClient = _factory.CreateHttpClient();
+        using var client = _factory.CreateClient();
 
-        Assert.Equal(HttpStatusCode.Forbidden, await PostMcpAsync(httpClient, "valid-token", cancellationToken));
-
-        await access.SetHttpAsync(true, cancellationToken);
-        await AssertMcpClientCanListToolsAsync(_factory.CreateHttpClient(), includeAuthorization: true, cancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, null, cancellationToken));
-
-        await access.SetHttpAsync(false, cancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, await PostMcpAsync(httpClient, "valid-token", cancellationToken));
+        await AssertMcpClientCanListToolsAsync(_factory.CreateClient(), includeAuthorization: true, cancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(client, null, cancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(client, "invalid-token", cancellationToken));
 
         await access.SetAnonymousAsync(true, cancellationToken);
         await AssertMcpClientCanListToolsAsync(_factory.CreateClient(), includeAuthorization: false, cancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, "invalid-token", cancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(client, "invalid-token", cancellationToken));
 
         await access.SetLockdownAsync(true, cancellationToken);
-        var lockdownResponse = await PostMcpWithBodyAsync(httpsClient, McpApplicationFactory.BearerToken, cancellationToken);
+        var lockdownResponse = await PostMcpWithBodyAsync(client, McpApplicationFactory.BearerToken, cancellationToken);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, lockdownResponse.StatusCode);
         Assert.Contains("Lift the lockdown", lockdownResponse.Body, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("/Admin/Keys", lockdownResponse.Body, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostMcpAsync(httpClient, null, cancellationToken));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostMcpAsync(httpsClient, null, cancellationToken));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostMcpAsync(client, null, cancellationToken));
 
         await access.SetLockdownAsync(false, cancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, "invalid-token", cancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(client, "invalid-token", cancellationToken));
 
         await access.SetAnonymousAsync(false, cancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(httpsClient, null, cancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, await PostMcpAsync(client, null, cancellationToken));
     }
 
     private static async Task<(HttpStatusCode StatusCode, string Body)> PostMcpWithBodyAsync(HttpClient client, string? token, CancellationToken cancellationToken)

@@ -100,8 +100,8 @@ public sealed class LocalHttpPortGateTests
     [Theory]
     [InlineData(8081, "/mcp")]
     [InlineData(8081, "/Admin/Login")]
-    [InlineData(8443, "/mcp")]
-    [InlineData(8443, "/Admin/Keys")]
+    [InlineData(9000, "/mcp")]
+    [InlineData(9000, "/Admin/Keys")]
     public async Task RegularPorts_AreNotRestrictedByLocalPortGate(int port, string path)
     {
         var context = CreateContext(port, path);
@@ -122,60 +122,6 @@ public sealed class LocalHttpPortGateTests
         await CreateGate(context, () => called = true).InvokeAsync(context, Options.Create(options));
 
         Assert.True(called);
-    }
-
-    [Fact]
-    public async Task PlaintextGate_AllowsDedicatedLocalOnlyPorts()
-    {
-        var options = Options.Create(new McpOptions
-        {
-            AllowInsecureWebCookies = false,
-            LocalMcpHttpPort = 8082,
-            LocalAdminHttpPort = 8083
-        });
-        var mcpContext = CreateContext(8082, "/mcp");
-        var mcpCalled = false;
-        var gate = new PlaintextRequestGateMiddleware(_ =>
-        {
-            mcpCalled = true;
-            return Task.CompletedTask;
-        });
-
-        await gate.InvokeAsync(mcpContext, new FakeAccessPolicy(), options, new FakeFirstRunService());
-
-        Assert.True(mcpCalled);
-
-        var adminContext = CreateContext(8083, "/Admin/Login");
-        var adminCalled = false;
-        gate = new PlaintextRequestGateMiddleware(_ =>
-        {
-            adminCalled = true;
-            return Task.CompletedTask;
-        });
-
-        await gate.InvokeAsync(adminContext, new FakeAccessPolicy(), options, new FakeFirstRunService());
-
-        Assert.True(adminCalled);
-    }
-
-    [Fact]
-    public async Task PlaintextGate_StillRejectsRegularHttpPorts()
-    {
-        var options = Options.Create(new McpOptions
-        {
-            AllowInsecureWebCookies = false,
-            LocalMcpHttpPort = 8082,
-            LocalAdminHttpPort = 8083
-        });
-        var gate = new PlaintextRequestGateMiddleware(_ => throw new InvalidOperationException("Next should not be called."));
-
-        var mcpContext = CreateContext(8081, "/mcp");
-        await gate.InvokeAsync(mcpContext, new FakeAccessPolicy(), options, new FakeFirstRunService());
-        Assert.Equal(StatusCodes.Status403Forbidden, mcpContext.Response.StatusCode);
-
-        var adminContext = CreateContext(8081, "/Admin/Login");
-        await gate.InvokeAsync(adminContext, new FakeAccessPolicy(), options, new FakeFirstRunService());
-        Assert.Equal(StatusCodes.Status404NotFound, adminContext.Response.StatusCode);
     }
 
     private static LocalHttpPortGateMiddleware CreateGate(DefaultHttpContext context, Action onNext)
@@ -199,7 +145,7 @@ public sealed class LocalHttpPortGateTests
 
     private sealed class FakeAccessPolicy : IMcpAccessPolicy
     {
-        public bool AllowHttpMcp => false;
+        public bool HostOnly => false;
 
         public bool AllowAnonymousMcp => false;
 
@@ -209,32 +155,22 @@ public sealed class LocalHttpPortGateTests
 
         public DateTimeOffset? AutoLockdownAtUtc => null;
 
-        public Task<McpAccessSnapshot> SetHttpAsync(bool enabled, CancellationToken cancellationToken = default) =>
+        public Task<McpAccessSnapshot> SetHostOnlyAsync(bool enabled, CancellationToken cancellationToken = default) =>
             Task.FromResult(new McpAccessSnapshot(enabled, AllowAnonymousMcp, Lockdown));
 
         public Task<McpAccessSnapshot> SetAnonymousAsync(bool enabled, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, enabled, Lockdown));
+            Task.FromResult(new McpAccessSnapshot(HostOnly, enabled, Lockdown));
 
         public Task<McpAccessSnapshot> SetLockdownAsync(bool enabled, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, enabled));
+            Task.FromResult(new McpAccessSnapshot(HostOnly, AllowAnonymousMcp, enabled));
 
         public Task<McpAccessSnapshot> SetAutoLockdownAsync(int? minutes, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, minutes));
+            Task.FromResult(new McpAccessSnapshot(HostOnly, AllowAnonymousMcp, Lockdown, minutes));
 
         public Task<McpAccessSnapshot> ExtendAutoLockdownAsync(int minutes, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new McpAccessSnapshot(AllowHttpMcp, AllowAnonymousMcp, Lockdown, AutoLockdownMinutes, AutoLockdownAtUtc?.AddMinutes(minutes)));
+            Task.FromResult(new McpAccessSnapshot(HostOnly, AllowAnonymousMcp, Lockdown, AutoLockdownMinutes, AutoLockdownAtUtc?.AddMinutes(minutes)));
 
         public Task<bool> EnforceAutoLockdownAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
-    }
-
-    private sealed class FakeFirstRunService : IFirstRunService
-    {
-        public string? SetupCode => null;
-
-        public bool IsSetupRequired() => false;
-
-        public Task<CreatedApiKey> CompleteAsync(FirstRunSetupInput input, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

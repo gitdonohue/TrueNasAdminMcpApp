@@ -8,22 +8,14 @@ public static class HealthCheckCommand
     {
         var endpoint = url ?? Environment.GetEnvironmentVariable("HEALTHCHECK_URL") ?? "http://127.0.0.1:8081/health/live";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+            uri.Scheme != Uri.UriSchemeHttp ||
             !uri.IsLoopback)
         {
-            Console.Error.WriteLine("The health-check URL must be an absolute HTTP(S) loopback URL.");
+            Console.Error.WriteLine("The health-check URL must be an absolute HTTP loopback URL.");
             return 2;
         }
 
         using var handler = new HttpClientHandler();
-        if (uri.Scheme == Uri.UriSchemeHttps)
-        {
-            // This callback is restricted to the loopback health probe above; remote TLS remains fully validated.
-#pragma warning disable CA5359 // Explicit loopback-only container health probe.
-            handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
-#pragma warning restore CA5359
-        }
-
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
         var allowedHost = (Environment.GetEnvironmentVariable("AllowedHosts") ?? "localhost")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

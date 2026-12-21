@@ -55,7 +55,7 @@ public static class LocalHttpPortRouting
 }
 
 /// <summary>
-/// Isolates the dedicated local-only HTTP listeners used by a local TLS-terminating reverse proxy.
+/// Isolates the dedicated local-only HTTP listeners used by a reverse proxy on the same host.
 /// The MCP port serves only MCP routes and the admin port serves only admin UI routes.
 /// </summary>
 public sealed class LocalHttpPortGateMiddleware

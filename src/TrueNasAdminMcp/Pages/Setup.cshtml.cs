@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Net;
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -14,18 +12,15 @@ public sealed class SetupModel : PageModel
     private readonly IFirstRunService _firstRun;
     private readonly IActivityLog _activity;
     private readonly ITrueNasEndpointDiscovery _endpointDiscovery;
-    private readonly McpOptions _mcpOptions;
 
     public SetupModel(
         IFirstRunService firstRun,
         IActivityLog activity,
-        ITrueNasEndpointDiscovery endpointDiscovery,
-        IOptions<McpOptions> mcpOptions)
+        ITrueNasEndpointDiscovery endpointDiscovery)
     {
         _firstRun = firstRun;
         _activity = activity;
         _endpointDiscovery = endpointDiscovery;
-        _mcpOptions = mcpOptions.Value;
     }
 
     [BindProperty]
@@ -56,9 +51,6 @@ public sealed class SetupModel : PageModel
     public string AutoLockdownSummary { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = "/Admin/Login";
-
-    public bool IsSecureRequest =>
-        HttpContext.Request.IsHttps || LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
 
     public bool AdvancedExpanded =>
         HasErrors(nameof(SetupCode)) || HasErrors(nameof(AutoLockdownMinutes));
@@ -113,11 +105,7 @@ public sealed class SetupModel : PageModel
 
             SetupCode = string.Empty;
             ApiKey = string.Empty;
-            var requestIsSecure = HttpContext.Request.IsHttps ||
-                LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions) == LocalHttpPortKind.Admin;
-            AdminUrl = requestIsSecure
-                ? Url.Page("/Admin/Login") ?? "/Admin/Login"
-                : BuildHttpsAdminUrl();
+            AdminUrl = Url.Page("/Admin/Login") ?? "/Admin/Login";
             await _activity.RecordAsync(new ActivityEvent
             {
                 TimestampUtc = DateTimeOffset.UtcNow,
@@ -142,20 +130,5 @@ public sealed class SetupModel : PageModel
     private bool HasErrors(string key)
     {
         return ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0;
-    }
-
-    private string BuildHttpsAdminUrl()
-    {
-        var host = Request.Host.Host;
-        if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
-        {
-            host = "localhost";
-        }
-
-        var trimmed = host.Trim('[', ']');
-        var formatted = IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
-            ? $"[{trimmed}]"
-            : trimmed;
-        return $"https://{formatted}:{_mcpOptions.HttpsPort}{Request.PathBase}/Admin/Login";
     }
 }

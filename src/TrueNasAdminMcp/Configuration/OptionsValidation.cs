@@ -59,12 +59,12 @@ public static class OptionsValidation
                 new[] { "Mcp:DataDirectory is required." });
         }
 
-        if (options.HttpPort is < 1 or > 65535 || options.HttpsPort is < 1 or > 65535)
+        if (options.HttpPort is < 1 or > 65535)
         {
             throw new OptionsValidationException(
                 McpOptions.SectionName,
                 typeof(McpOptions),
-                new[] { "Mcp:HttpPort and Mcp:HttpsPort must be between 1 and 65535." });
+                new[] { "Mcp:HttpPort must be between 1 and 65535." });
         }
 
         if (options.LocalMcpHttpPort is < 0 or > 65535 || options.LocalAdminHttpPort is < 0 or > 65535)
@@ -77,12 +77,12 @@ public static class OptionsValidation
 
         var localPorts = new[] { options.LocalMcpHttpPort, options.LocalAdminHttpPort }.Where(port => port != 0).ToArray();
         if (localPorts.Distinct().Count() != localPorts.Length ||
-            localPorts.Contains(options.HttpPort) || localPorts.Contains(options.HttpsPort))
+            localPorts.Contains(options.HttpPort))
         {
             throw new OptionsValidationException(
                 McpOptions.SectionName,
                 typeof(McpOptions),
-                new[] { "Mcp:LocalMcpHttpPort and Mcp:LocalAdminHttpPort must be distinct from each other and from Mcp:HttpPort and Mcp:HttpsPort when enabled." });
+                new[] { "Mcp:LocalMcpHttpPort and Mcp:LocalAdminHttpPort must be distinct from each other and from Mcp:HttpPort when enabled." });
         }
 
         if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl) &&

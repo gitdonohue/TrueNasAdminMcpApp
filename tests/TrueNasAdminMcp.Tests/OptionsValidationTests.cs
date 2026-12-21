@@ -76,7 +76,7 @@ public sealed class OptionsValidationTests
             OptionsValidation.ValidateMcp(new McpOptions { LocalMcpHttpPort = 8081 }));
 
         Assert.Throws<OptionsValidationException>(() =>
-            OptionsValidation.ValidateMcp(new McpOptions { LocalAdminHttpPort = 8443 }));
+            OptionsValidation.ValidateMcp(new McpOptions { LocalAdminHttpPort = 8081 }));
     }
 
     [Fact]

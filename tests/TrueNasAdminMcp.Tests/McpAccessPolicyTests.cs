@@ -15,18 +15,18 @@ public sealed class McpAccessPolicyTests
         var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
         using (var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance))
         {
-            Assert.False(policy.AllowHttpMcp);
+            Assert.False(policy.HostOnly);
             Assert.False(policy.AllowAnonymousMcp);
             Assert.False(policy.Lockdown);
             Assert.Equal(60, policy.AutoLockdownMinutes);
             Assert.NotNull(policy.AutoLockdownAtUtc);
 
-            await policy.SetHttpAsync(true, TestContext.Current.CancellationToken);
-            Assert.True(policy.AllowHttpMcp);
+            await policy.SetHostOnlyAsync(true, TestContext.Current.CancellationToken);
+            Assert.True(policy.HostOnly);
             Assert.False(policy.AllowAnonymousMcp);
 
             await policy.SetAnonymousAsync(true, TestContext.Current.CancellationToken);
-            Assert.True(policy.AllowHttpMcp);
+            Assert.True(policy.HostOnly);
             Assert.True(policy.AllowAnonymousMcp);
 
             await policy.SetLockdownAsync(true, TestContext.Current.CancellationToken);
@@ -35,7 +35,7 @@ public sealed class McpAccessPolicyTests
         }
 
         using var reloaded = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance);
-        Assert.True(reloaded.AllowHttpMcp);
+        Assert.True(reloaded.HostOnly);
         Assert.True(reloaded.AllowAnonymousMcp);
         Assert.True(reloaded.Lockdown);
         Assert.Equal(60, reloaded.AutoLockdownMinutes);
@@ -221,22 +221,37 @@ public sealed class McpAccessPolicyTests
         var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
         var path = Path.Combine(directory.Path, "mcp-access.json");
 
-        File.WriteAllText(path, """{"allowHttpMcp":true,"allowAnonymousMcp":false,"lockdown":false}""");
+        File.WriteAllText(path, """{"hostOnly":true,"allowAnonymousMcp":false,"lockdown":false}""");
         using (var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time))
         {
-            Assert.True(policy.AllowHttpMcp);
+            Assert.True(policy.HostOnly);
             Assert.Equal(60, policy.AutoLockdownMinutes);
             Assert.Equal(start.AddHours(1), policy.AutoLockdownAtUtc);
             Assert.False(policy.Lockdown);
         }
 
-        File.WriteAllText(path, """{"allowHttpMcp":false,"allowAnonymousMcp":false,"lockdown":false,"autoLockdownMinutes":null}""");
+        File.WriteAllText(path, """{"hostOnly":false,"allowAnonymousMcp":false,"lockdown":false,"autoLockdownMinutes":null}""");
         using (var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time))
         {
+            Assert.False(policy.HostOnly);
             Assert.Null(policy.AutoLockdownMinutes);
             Assert.Null(policy.AutoLockdownAtUtc);
             Assert.False(policy.Lockdown);
         }
+    }
+
+    [Fact]
+    public void LegacyHttpSetting_IsIgnoredAndDefaultsHostOnlyOff()
+    {
+        using var directory = new TemporaryDirectory();
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
+        var path = Path.Combine(directory.Path, "mcp-access.json");
+        File.WriteAllText(path, """{"allowHttpMcp":true,"allowAnonymousMcp":false,"lockdown":false,"autoLockdownMinutes":60}""");
+
+        using var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time);
+        Assert.False(policy.HostOnly);
+        Assert.False(policy.AllowAnonymousMcp);
     }
 
     [Fact]
@@ -248,7 +263,7 @@ public sealed class McpAccessPolicyTests
         var options = Options.Create(new McpOptions { DataDirectory = directory.Path });
         var path = Path.Combine(directory.Path, "mcp-access.json");
         var expired = start.AddMinutes(-1).ToString("O");
-        File.WriteAllText(path, $$"""{"allowHttpMcp":false,"allowAnonymousMcp":false,"lockdown":false,"autoLockdownMinutes":60,"autoLockdownAtUtc":"{{expired}}"}""");
+        File.WriteAllText(path, $$"""{"hostOnly":false,"allowAnonymousMcp":false,"lockdown":false,"autoLockdownMinutes":60,"autoLockdownAtUtc":"{{expired}}"}""");
 
         using var policy = new McpAccessPolicy(options, NullLogger<McpAccessPolicy>.Instance, time);
         Assert.True(policy.Lockdown);

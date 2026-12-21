@@ -90,6 +90,14 @@
 {
     <div class="alert alert-error" role="status"><strong>MCP lockdown is active.</strong> All MCP calls are rejected with HTTP 503 until you lift the lockdown in the MCP connection panel below.</div>
 }
+@if (!Model.HostOnly)
+{
+    <div class="alert alert-warning" role="note"><strong>Protect remote access with HTTPS.</strong> This app serves HTTP only. Put it behind an HTTPS reverse proxy such as Nginx on this host, then turn on <strong>Host-only access</strong> below so direct requests from other machines are rejected.</div>
+}
+else
+{
+    <div class="alert alert-success" role="status"><strong>Host-only access is enabled.</strong> Requests are accepted only from this host or its local reverse proxy.</div>
+}
 
 <section class="stats-grid" aria-label="Key summary">
     <article class="stat-card"><span>Active keys</span><strong>@Model.ActiveCount</strong><small>Ready for MCP access</small></article>
@@ -99,26 +107,18 @@
 
 <section class="panel connection-panel" aria-labelledby="mcp-connection-heading">
     <div class="panel-heading">
-        <div><h2 id="mcp-connection-heading">MCP connection</h2><p>Connect an MCP client to either endpoint. Use an MCP client key from the managed keys list below.</p></div>
+        <div><h2 id="mcp-connection-heading">MCP connection</h2><p>Connect an MCP client to the endpoint below. Use an MCP client key from the managed keys list below.</p></div>
         <span class="count-badge">Streamable HTTP</span>
     </div>
     <div class="connection-body">
         <div class="endpoint-grid">
             <div class="endpoint-card">
-                <div class="endpoint-title"><span class="eyebrow">HTTPS ENDPOINT</span><span class="status-badge status-active">Recommended</span></div>
+                <div class="endpoint-title"><span class="eyebrow">MCP ENDPOINT</span><span class="status-badge @(Model.Lockdown ? "status-revoked" : "status-active")">@(Model.Lockdown ? "Locked down" : Model.HostOnly ? "Host-only" : "Available")</span></div>
                 <div class="url-row">
-                    <input id="mcp-https-url" value="@Model.McpHttpsUrl" readonly aria-label="HTTPS MCP URL" />
-                    <button type="button" class="button button-secondary" data-copy-target="mcp-https-url">Copy</button>
+                    <input id="mcp-url" value="@Model.McpUrl" readonly aria-label="MCP URL" />
+                    <button type="button" class="button button-secondary" data-copy-target="mcp-url">Copy</button>
                 </div>
-                <small>@(Model.Lockdown ? "Calls currently fail with HTTP 503 while lockdown is active." : Model.AllowAnonymousMcp ? "Authorization optional — anonymous MCP access is enabled." : "Send Authorization: Bearer <MCP client key> with each request.")</small>
-            </div>
-            <div class="endpoint-card">
-                <div class="endpoint-title"><span class="eyebrow">HTTP ENDPOINT</span><span class="status-badge @(Model.AllowHttpMcp ? "status-expired" : "status-revoked")">@(Model.AllowHttpMcp ? "Enabled · unencrypted" : "Disabled")</span></div>
-                <div class="url-row">
-                    <input id="mcp-http-url" value="@Model.McpHttpUrl" readonly aria-label="HTTP MCP URL" />
-                    <button type="button" class="button button-secondary" data-copy-target="mcp-http-url">Copy</button>
-                </div>
-                <small>@(Model.AllowHttpMcp ? $"Plain HTTP is accepted on port {Model.HttpPort}. Bearer tokens and tool traffic are not encrypted." : $"Enable non-HTTPS MCP access below to use this URL on port {Model.HttpPort}. The endpoint is rejected while disabled.")</small>
+                <small>@(Model.Lockdown ? "Calls currently fail with HTTP 503 while lockdown is active." : Model.AllowAnonymousMcp ? "Authorization optional - anonymous MCP access is enabled." : "Send Authorization: Bearer <MCP client key> with each request.")</small>
             </div>
             @if (!string.IsNullOrEmpty(Model.NginxMcpEndpointUrl) && !string.IsNullOrEmpty(Model.NginxAdminEndpointUrl))
             {
@@ -140,12 +140,12 @@
                 </div>
             }
             <div class="endpoint-card endpoint-admin">
-                <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">HTTPS only</span></div>
+                <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">@(Model.HostOnly ? "Host-only" : "Available")</span></div>
                 <div class="url-row">
-                    <input id="admin-page-url" value="@Model.AdminUrl" readonly aria-label="HTTPS admin page URL" />
+                    <input id="admin-page-url" value="@Model.AdminUrl" readonly aria-label="Admin page URL" />
                     <button type="button" class="button button-secondary" data-copy-target="admin-page-url">Copy</button>
                 </div>
-                <small>Uses the current HTTPS address on port @Model.HttpsPort.</small>
+                <small>Uses the current address used to open this page.</small>
             </div>
         </div>
         @if (!string.IsNullOrEmpty(Model.LocalProxyPortSummary))
@@ -202,13 +202,13 @@
             </div>
             <div class="access-option">
                 <div>
-                    <h3>Non-HTTPS MCP access</h3>
-                    <p>Allow <code>/mcp</code> over the plain HTTP listener on port @Model.HttpPort. Traffic is unencrypted; enable only on a trusted LAN. Requires the HTTP listener and published port from the quick-start manifest.</p>
+                    <h3>Host-only access</h3>
+                    <p>Accept MCP and admin requests only from this host, loopback, or the Docker host gateway. Set up an HTTPS reverse proxy such as Nginx on this host, then enable this option so direct requests from other machines are rejected.</p>
                 </div>
-                <span class="status-badge @(Model.AllowHttpMcp ? "status-expired" : "status-revoked")">@(Model.AllowHttpMcp ? "Enabled" : "Disabled")</span>
-                <form method="post" asp-page-handler="SetHttpAccess" data-confirm="@(Model.AllowHttpMcp ? "" : "Enable unencrypted HTTP MCP access? Bearer tokens and NAS data will be sent in plaintext.")">
-                    <input type="hidden" name="enabled" value="@((!Model.AllowHttpMcp).ToString().ToLowerInvariant())" />
-                    <button class="button @(Model.AllowHttpMcp ? "button-secondary" : "button-danger-small")" type="submit">@(Model.AllowHttpMcp ? "Disable HTTP" : "Enable HTTP")</button>
+                <span class="status-badge @(Model.HostOnly ? "status-active" : "status-neutral")">@(Model.HostOnly ? "Enabled" : "Disabled")</span>
+                <form method="post" asp-page-handler="SetHostOnlyAccess" data-confirm="@(Model.HostOnly ? "" : "Enable host-only access? Direct requests from other machines will be rejected immediately. Make sure your HTTPS reverse proxy on this host works first.")">
+                    <input type="hidden" name="enabled" value="@((!Model.HostOnly).ToString().ToLowerInvariant())" />
+                    <button class="button @(Model.HostOnly ? "button-secondary" : "button-primary")" type="submit">@(Model.HostOnly ? "Disable host-only" : "Enable host-only")</button>
                 </form>
             </div>
             <div class="access-option">
@@ -335,7 +335,7 @@
     <div class="panel-heading">
         <div>
             <h2 id="truenas-connection-heading">TrueNAS connection</h2>
-            <p>The app connects to TrueNAS from inside its container. Enter the NAS&rsquo;s IP address; the app connects to <code>wss://ADDRESS/api/current</code> automatically. Include a port with the address when TrueNAS uses a custom HTTPS port. Docker DNS does not resolve mDNS names such as <code>truenas.local</code> unless the container maps them; the quick manifest maps <code>truenas.local</code> automatically, but the NAS&rsquo;s IP address is the reliable choice.</p>
+            <p>The app connects to TrueNAS from inside its container. Enter the NAS&rsquo;s IP address; the app connects to <code>wss://ADDRESS/api/current</code> automatically. Include a port with the address when TrueNAS uses a custom port. Docker DNS does not resolve mDNS names such as <code>truenas.local</code> unless the container maps them; the quick manifest maps <code>truenas.local</code> automatically, but the NAS&rsquo;s IP address is the reliable choice.</p>
         </div>
         <span class="count-badge">WebSocket JSON-RPC</span>
     </div>

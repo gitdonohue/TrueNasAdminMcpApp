@@ -16,10 +16,6 @@
         </ol>
     </section>
     <section class="setup-form-section">
-        @if (!Model.IsSecureRequest)
-        {
-            <div class="alert alert-warning" role="note"><strong>Unencrypted HTTP setup.</strong> This page is available over HTTP only while first-run setup is incomplete. The setup code, TrueNAS API key, and generated administrator token will cross the network unencrypted—use a trusted LAN or prefer the HTTPS setup URL.</div>
-        }
         @if (Model.CreatedToken is not null)
         {
             <div class="setup-card secret-reveal">
@@ -30,8 +26,8 @@
                 <div class="secret-value-row"><input id="created-token" value="@Model.CreatedToken" readonly aria-label="Administrator bearer token" /><button type="button" class="button button-primary" data-copy-target="created-token">Copy token</button></div>
                 <code>Authorization: Bearer @Model.CreatedToken</code>
                 <p>@Model.AutoLockdownSummary</p>
-                <a class="button button-primary button-full" href="@Model.AdminUrl">Continue to secure administration</a>
-                <p class="form-footnote">Administration is HTTPS-only. MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
+                <a class="button button-primary button-full" href="@Model.AdminUrl">Continue to administration</a>
+                <p class="form-footnote">This app serves HTTP only. For encrypted remote access, put it behind an HTTPS reverse proxy such as Nginx, then enable <strong>Host-only access</strong> under Access keys.<br />MCP endpoint: <code>/mcp</code> · Key management: <code>/Admin/Keys</code></p>
             </div>
         }
         else
@@ -48,7 +44,7 @@
                 <label asp-for="TrueNasHost">TrueNAS IP address</label>
                 <input asp-for="TrueNasHost" placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-label="TrueNAS IP address" autofocus />
                 <span asp-validation-for="TrueNasHost" class="field-error"></span>
-                <small class="field-help">The NAS's IP address (for example <code>192.168.1.10</code>). The app connects to <code>wss://ADDRESS/api/current</code> automatically; include a port with the address when TrueNAS uses a custom HTTPS port.</small>
+                <small class="field-help">The NAS's IP address (for example <code>192.168.1.10</code>). The app connects to <code>wss://ADDRESS/api/current</code> automatically; include a port with the address when TrueNAS uses a custom port.</small>
 
                 <label asp-for="ApiKey">TrueNAS API key</label>
                 <input asp-for="ApiKey" type="password" autocomplete="off" placeholder="User-linked API key" aria-label="TrueNAS API key" />
@@ -87,6 +83,7 @@
                     <div asp-validation-summary="All" class="alert alert-error"></div>
                 }
                 <button class="button button-primary button-full" type="submit">Complete setup and create administrator key</button>
+                <p class="form-footnote">This app serves HTTP only. For encrypted remote access, put it behind an HTTPS reverse proxy such as Nginx, then enable <strong>Host-only access</strong> under Access keys.</p>
             </form>
         }
     </section>
