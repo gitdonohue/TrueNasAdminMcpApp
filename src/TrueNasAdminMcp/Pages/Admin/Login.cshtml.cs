@@ -5,7 +5,10 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
+using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
+using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Pages.Admin;
 
@@ -15,17 +18,23 @@ public sealed class LoginModel : PageModel
     private readonly IAdminCredentialService _adminCredentials;
     private readonly ITrueNasAdminAuthenticator _trueNasAuthenticator;
     private readonly IActivityLog _activity;
+    private readonly TrueNasOptionsProvider _trueNasOptions;
+    private readonly McpOptions _mcpOptions;
 
     public LoginModel(
         IApiKeyService apiKeys,
         IAdminCredentialService adminCredentials,
         ITrueNasAdminAuthenticator trueNasAuthenticator,
-        IActivityLog activity)
+        IActivityLog activity,
+        TrueNasOptionsProvider trueNasOptions,
+        IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
         _adminCredentials = adminCredentials;
         _trueNasAuthenticator = trueNasAuthenticator;
         _activity = activity;
+        _trueNasOptions = trueNasOptions;
+        _mcpOptions = mcpOptions.Value;
     }
 
     [BindProperty]
@@ -43,18 +52,28 @@ public sealed class LoginModel : PageModel
     [BindProperty]
     public string Token { get; set; } = string.Empty;
 
+    [BindProperty]
+    public string TrueNasUri { get; set; } = string.Empty;
+
     public string? ErrorMessage { get; private set; }
+
+    public string? ConnectionErrorMessage { get; private set; }
+
+    public string? ConnectionStatusMessage { get; private set; }
 
     public bool Denied { get; private set; }
 
     public IActionResult OnGet()
     {
         Denied = Request.Query["denied"] == "1";
+        TrueNasUri = _trueNasOptions.Current.Uri;
         return User.Identity?.IsAuthenticated == true ? RedirectToPage("/Admin/Keys") : Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
+        TrueNasUri = _trueNasOptions.Current.Uri;
+
         if (!string.IsNullOrWhiteSpace(ApiKey))
         {
             return await SignInWithTrueNasApiKeyAsync(returnUrl).ConfigureAwait(false);
@@ -72,6 +91,59 @@ public sealed class LoginModel : PageModel
 
         ErrorMessage = "Enter your TrueNAS username and password, a TrueNAS API key, or an app administrator recovery key.";
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveTrueNasUriAsync()
+    {
+        ModelState.Remove(nameof(TrueNasUri));
+        var submittedUri = (TrueNasUri ?? string.Empty).Trim();
+        var current = _trueNasOptions.Current;
+        try
+        {
+            var candidate = current.Clone();
+            candidate.Uri = submittedUri;
+            candidate.ApiKeyFile = string.Empty;
+            OptionsValidation.ValidateTrueNas(candidate);
+
+            FirstRunSettings.Save(
+                _mcpOptions.DataDirectory,
+                new FirstRunSettings
+                {
+                    Uri = candidate.Uri,
+                    Username = candidate.Username,
+                    AllowInsecureCertificate = candidate.AllowInsecureCertificate,
+                    ReadOnly = candidate.ReadOnly
+                },
+                candidate.ApiKey);
+            _trueNasOptions.Update(candidate);
+
+            TrueNasUri = candidate.Uri;
+            ConnectionStatusMessage = "TrueNAS connection URI saved. Try signing in again.";
+            await RecordConnectionUpdateAsync("Succeeded", $"Updated TrueNAS connection URI to {candidate.Uri}.").ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OptionsValidationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            TrueNasUri = submittedUri;
+            ConnectionErrorMessage = exception.Message;
+            await RecordConnectionUpdateAsync("Failed", "TrueNAS connection URI update from sign-in page failed.").ConfigureAwait(false);
+        }
+
+        return Page();
+    }
+
+    private Task RecordConnectionUpdateAsync(string outcome, string method)
+    {
+        return _activity.RecordAsync(new ActivityEvent
+        {
+            TimestampUtc = DateTimeOffset.UtcNow,
+            Category = "WebAdmin",
+            ApiKeyId = "anonymous",
+            ApiKeyName = "Sign-in page",
+            RemoteAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            McpMethod = method,
+            HttpStatus = outcome == "Succeeded" ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest,
+            Outcome = outcome
+        });
     }
 
     private async Task<IActionResult> SignInWithPasswordAsync(string? returnUrl)

@@ -123,7 +123,7 @@ Create an MCP client key in **Access keys**, then configure the client:
 
 This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client. The client must trust the HTTPS certificate.
 
-If tool calls fail with a connection error such as `Name or service not known` or `Unable to connect to TrueNAS at wss://…`, open **Access keys → TrueNAS connection** and set the NAS's public IP address (for example `wss://203.0.113.10/api/current`), or update the app with a quick manifest that includes the `extra_hosts` mapping. Changes take effect on the next MCP call without restarting the container.
+If sign-in or tool calls fail with a connection error such as `Name or service not known` or `Unable to connect to TrueNAS at wss://…`, update the NAS's public IP address in the **Can’t reach TrueNAS?** panel on the sign-in page (or later under **Access keys → TrueNAS connection**), for example `wss://203.0.113.10/api/current`, or update the app with a quick manifest that includes the `extra_hosts` mapping. Changes take effect on the next connection without restarting the container.
 
 ## Web key management and activity monitoring
 

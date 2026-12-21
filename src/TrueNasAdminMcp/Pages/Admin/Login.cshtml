@@ -65,6 +65,24 @@
                 </form>
                 <p class="form-footnote">This is an app-generated <code>tmcp_</code> key or bootstrap token, not a TrueNAS API key. Client-only keys cannot access this interface.</p>
             </section>
+            <section class="login-card login-card-secondary" aria-labelledby="truenas-uri-heading">
+                <h3 id="truenas-uri-heading">Can&rsquo;t reach TrueNAS?</h3>
+                <p class="muted">Update the TrueNAS WebSocket URI if the app is using the wrong IP address or port, then sign in again.</p>
+                @if (Model.ConnectionStatusMessage is not null)
+                {
+                    <div class="alert alert-success" role="status">@Model.ConnectionStatusMessage</div>
+                }
+                @if (Model.ConnectionErrorMessage is not null)
+                {
+                    <div class="alert alert-error" role="alert">@Model.ConnectionErrorMessage</div>
+                }
+                <form method="post" asp-page-handler="SaveTrueNasUri">
+                    <label asp-for="TrueNasUri">TrueNAS WebSocket URI</label>
+                    <input asp-for="TrueNasUri" autocomplete="off" spellcheck="false" placeholder="wss://192.168.1.10/api/current" aria-label="TrueNAS WebSocket URI" />
+                    <p class="form-footnote">Use the NAS&rsquo;s IP address or hostname. For a custom HTTPS port, include it, for example <code>wss://192.168.1.10:8443/api/current</code>. Saving changes the live TrueNAS connection for all sign-in and MCP calls; only enter an address you trust.</p>
+                    <button class="button button-secondary button-full" type="submit">Save connection URI</button>
+                </form>
+            </section>
         </div>
     </section>
 </main>
