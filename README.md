@@ -85,7 +85,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 
 MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted, HTTP `/Setup` and `/Admin` pages return 404, and `/Setup` over HTTPS redirects to the administrator sign-in page. The MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled—`http://NAS_HOST:8081/mcp`. The HTTP listener serves only `/mcp` after setup, and only when non-HTTPS MCP access is enabled. For an HTTPS reverse proxy on the same NAS, the dedicated loopback-only ports expose `http://127.0.0.1:8082/mcp` (MCP only) and `http://127.0.0.1:8083/Admin/Keys` (admin only); see [HTTP only behind a local TLS reverse proxy](#http-only-behind-a-local-tls-reverse-proxy).
 
-> The quick-start manifest uses your TrueNAS box's public IP in `AllowedHosts` plus `localhost`/loopback and an auto-generated self-signed certificate (`*.local` plus loopback) so the only value you supply is that IP. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
+> The quick-start manifest uses your TrueNAS box's public IP in `AllowedHosts` plus `truenas.local`, `localhost`, and loopback, with an auto-generated self-signed certificate (`*.local` plus loopback) so the only value you supply is that IP. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
 
 ### 4. Optional: use a host dataset instead of a named volume
 
