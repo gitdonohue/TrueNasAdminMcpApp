@@ -51,7 +51,7 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
 
 ## Deploy on TrueNAS SCALE (simple first-run setup)
 
-The quick-start manifest needs **one edit**: replace `CHANGE_ME_PUBLIC_IP` with the public IP address of your TrueNAS box. It needs no shell setup, no token files, no API-key files, and no PFX certificate. Paste it into TrueNAS, start the app, and finish setup from the browser. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
+The quick-start manifest needs **one edit**: replace the `CHANGE_ME_PUBLIC_IP` fallback with the public IP address of your TrueNAS box, or set `TRUENAS_PUBLIC_IP` in the environment/`.env` when deploying with Compose. It needs no shell setup, no token files, no API-key files, and no PFX certificate. Paste it into TrueNAS, start the app, and finish setup from the browser. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
 
 ### 1. Create a TrueNAS API key
 
@@ -60,7 +60,7 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 ### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), replace `CHANGE_ME_PUBLIC_IP` with the public IP address of your TrueNAS box, then paste the manifest into the custom configuration. This is the only value you need to edit.
+2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), replace `CHANGE_ME_PUBLIC_IP` with the public IP address of your TrueNAS box (or set `TRUENAS_PUBLIC_IP` in the environment/`.env` when deploying with Compose), then paste the manifest into the custom configuration. This is the only value you need to edit.
 3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8081`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. The manifest also publishes dedicated local-only HTTP ports on `127.0.0.1`: `8082` (MCP-only) and `8083` (admin-only) for a local HTTPS reverse proxy such as Nginx; they are not reachable from the LAN. If host port 8082 or 8083 is already used, change or remove only the host side of that loopback mapping (for example `127.0.0.1:18082:8082`); keep `Mcp__LocalMcpHttpPort`/`Mcp__LocalAdminHttpPort` and the matching `ASPNETCORE_URLS` entry on the container-side port unless you change both together. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If you need a different TrueNAS address later, set it in **Access keys → TrueNAS connection**.
 
 ### 3. Complete setup in the browser
