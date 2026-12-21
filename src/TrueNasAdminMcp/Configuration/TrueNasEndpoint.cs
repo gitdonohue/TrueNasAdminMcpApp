@@ -102,4 +102,21 @@ public static class TrueNasEndpoint
 
         return address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{trimmed}]" : trimmed;
     }
+
+    /// <summary>
+    /// Returns the host and optional non-default port from a saved TrueNAS WebSocket URI for display in IP-address inputs.
+    /// </summary>
+    public static string FormatHostAddress(string? uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || string.IsNullOrWhiteSpace(parsed.Host))
+        {
+            return string.Empty;
+        }
+
+        var host = parsed.Host.Trim('[', ']');
+        var formattedHost = IPAddress.TryParse(host, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{host}]"
+            : host;
+        return parsed.IsDefaultPort ? formattedHost : $"{formattedHost}:{parsed.Port}";
+    }
 }

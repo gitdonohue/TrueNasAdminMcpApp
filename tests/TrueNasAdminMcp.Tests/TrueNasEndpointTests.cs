@@ -50,4 +50,15 @@ public sealed class TrueNasEndpointTests
     {
         Assert.Equal(expected, TrueNasEndpoint.FormatIpLiteral(input));
     }
+
+    [Theory]
+    [InlineData("wss://192.168.1.10/api/current", "192.168.1.10")]
+    [InlineData("wss://192.168.1.10:8443/api/current", "192.168.1.10:8443")]
+    [InlineData("wss://[2001:db8::10]/api/current", "[2001:db8::10]")]
+    [InlineData("wss://[2001:db8::10]:8443/api/current", "[2001:db8::10]:8443")]
+    [InlineData("not-a-uri", "")]
+    public void FormatHostAddress_ReturnsAddressFromUri(string input, string expected)
+    {
+        Assert.Equal(expected, TrueNasEndpoint.FormatHostAddress(input));
+    }
 }

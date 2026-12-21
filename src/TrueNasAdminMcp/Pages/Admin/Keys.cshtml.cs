@@ -67,7 +67,7 @@ public sealed class KeysModel : PageModel
     public int? ExpiresInDays { get; set; } = 90;
 
     [BindProperty]
-    public string? TrueNasUri { get; set; }
+    public string? TrueNasHost { get; set; }
 
     [BindProperty]
     public string? TrueNasApiKey { get; set; }
@@ -399,12 +399,17 @@ public sealed class KeysModel : PageModel
     public async Task<IActionResult> OnPostSaveTrueNasConnectionAsync()
     {
         var current = _trueNasOptions.Current;
-        var submittedUri = TrueNasUri;
+        var submittedHost = TrueNasHost;
         var submittedApiKey = TrueNasApiKey;
         try
         {
+            if (!TrueNasEndpoint.TryBuildUri(submittedHost, out var trueNasUri, out var trueNasError))
+            {
+                throw new ArgumentException(trueNasError);
+            }
+
             var candidate = current.Clone();
-            candidate.Uri = submittedUri?.Trim() ?? string.Empty;
+            candidate.Uri = trueNasUri;
             if (!string.IsNullOrWhiteSpace(submittedApiKey))
             {
                 candidate.ApiKey = submittedApiKey.Trim();
@@ -428,12 +433,12 @@ public sealed class KeysModel : PageModel
             _trueNasOptions.Update(candidate);
             TrueNasApiKey = string.Empty;
             StatusMessage = "TrueNAS connection settings saved. New MCP calls use the updated connection.";
-            await RecordAsync("Updated", $"Updated TrueNAS connection settings for {new Uri(candidate.Uri).Host}.").ConfigureAwait(false);
+            await RecordAsync("Updated", $"Updated TrueNAS connection settings for {TrueNasEndpoint.FormatHostAddress(candidate.Uri)}.").ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OptionsValidationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             _preserveTrueNasInput = true;
-            TrueNasUri = submittedUri;
+            TrueNasHost = submittedHost;
             TrueNasApiKey = string.Empty;
             ErrorMessage = exception.Message;
             await RecordAsync("Failed", "TrueNAS connection settings update failed.").ConfigureAwait(false);
@@ -641,7 +646,7 @@ public sealed class KeysModel : PageModel
         if (!_preserveTrueNasInput)
         {
             var trueNas = _trueNasOptions.Current;
-            TrueNasUri = trueNas.Uri;
+            TrueNasHost = TrueNasEndpoint.FormatHostAddress(trueNas.Uri);
             TrueNasApiKey = string.Empty;
             TrueNasAllowInsecureCertificate = trueNas.AllowInsecureCertificate;
             TrueNasReadOnly = trueNas.ReadOnly;

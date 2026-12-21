@@ -45,10 +45,10 @@
                     <div class="alert alert-error" role="alert">@Model.ErrorMessage</div>
                 }
 
-                <label asp-for="TrueNasHost">TrueNAS LAN IP address</label>
-                <input asp-for="TrueNasHost" placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-label="TrueNAS LAN IP address" autofocus />
+                <label asp-for="TrueNasHost">TrueNAS IP address</label>
+                <input asp-for="TrueNasHost" placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-label="TrueNAS IP address" autofocus />
                 <span asp-validation-for="TrueNasHost" class="field-error"></span>
-                <small class="field-help">The NAS's LAN IP address (for example <code>192.168.1.10</code>) or hostname. The app connects to <code>wss://ADDRESS/api/current</code>; enter a full <code>wss://</code> URI for a custom port or path.</small>
+                <small class="field-help">The NAS's IP address (for example <code>192.168.1.10</code>). The app connects to <code>wss://ADDRESS/api/current</code> automatically; include a port with the address when TrueNAS uses a custom HTTPS port.</small>
 
                 <label asp-for="ApiKey">TrueNAS API key</label>
                 <input asp-for="ApiKey" type="password" autocomplete="off" placeholder="User-linked API key" aria-label="TrueNAS API key" />

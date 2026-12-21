@@ -17,20 +17,20 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
     }
 
     [Fact]
-    public async Task LoginPage_AllowsChangingTrueNasUriBeforeSignIn()
+    public async Task LoginPage_AllowsChangingTrueNasIpBeforeSignIn()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = _factory.CreateClient(new() { AllowAutoRedirect = false });
         var provider = _factory.Services.GetRequiredService<TrueNasOptionsProvider>();
 
         var loginPage = await client.GetStringAsync("/Admin/Login", cancellationToken);
-        Assert.Contains("name=\"TrueNasUri\"", loginPage, StringComparison.Ordinal);
-        Assert.Contains("value=\"wss://localhost/api/current\"", loginPage, StringComparison.Ordinal);
-        Assert.Contains("Save connection URI", loginPage, StringComparison.Ordinal);
+        Assert.Contains("name=\"TrueNasHost\"", loginPage, StringComparison.Ordinal);
+        Assert.Contains("value=\"localhost\"", loginPage, StringComparison.Ordinal);
+        Assert.Contains("Save TrueNAS IP", loginPage, StringComparison.Ordinal);
 
-        var savedPage = await PostUriAsync(client, loginPage, "wss://192.168.1.99/api/current", cancellationToken);
-        Assert.Contains("TrueNAS connection URI saved", savedPage, StringComparison.Ordinal);
-        Assert.Contains("value=\"wss://192.168.1.99/api/current\"", savedPage, StringComparison.Ordinal);
+        var savedPage = await PostHostAsync(client, loginPage, "192.168.1.99", cancellationToken);
+        Assert.Contains("TrueNAS IP address saved", savedPage, StringComparison.Ordinal);
+        Assert.Contains("value=\"192.168.1.99\"", savedPage, StringComparison.Ordinal);
         Assert.Equal("wss://192.168.1.99/api/current", provider.Current.Uri);
         Assert.Equal("1-integration-test-key", provider.Current.ApiKey);
 
@@ -41,8 +41,8 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
             "1-integration-test-key",
             await File.ReadAllTextAsync(FirstRunSettings.ApiKeyPath(_factory.DataDirectory), cancellationToken));
 
-        var invalidPage = await PostUriAsync(client, savedPage, "https://not-a-websocket", cancellationToken);
-        Assert.Contains("TrueNas:Uri must be an absolute ws:// or wss:// URI", invalidPage, StringComparison.Ordinal);
+        var invalidPage = await PostHostAsync(client, savedPage, "ftp://not-a-websocket", cancellationToken);
+        Assert.Contains("Enter a valid IP address, hostname, or wss:// URI.", invalidPage, StringComparison.Ordinal);
         Assert.Equal("wss://192.168.1.99/api/current", provider.Current.Uri);
 
         _factory.TrueNasAdminAuth.PasswordHandler = (username, password) =>
@@ -62,17 +62,17 @@ public sealed class LoginConnectionUriTests : IClassFixture<McpApplicationFactor
         }
     }
 
-    private static async Task<string> PostUriAsync(
+    private static async Task<string> PostHostAsync(
         HttpClient client,
         string page,
-        string uri,
+        string host,
         CancellationToken cancellationToken)
     {
         using var response = await client.PostAsync(
-            "/Admin/Login?handler=SaveTrueNasUri",
+            "/Admin/Login?handler=SaveTrueNasHost",
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["TrueNasUri"] = uri,
+                ["TrueNasHost"] = host,
                 ["__RequestVerificationToken"] = WebAdminIntegrationTests.GetAntiforgeryToken(page)
             }),
             cancellationToken);

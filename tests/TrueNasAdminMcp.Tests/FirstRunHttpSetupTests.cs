@@ -29,7 +29,7 @@ public sealed class FirstRunHttpSetupTests : IClassFixture<FirstRunHttpApplicati
         Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
         Assert.Contains("Unencrypted HTTP setup", setupPage, StringComparison.Ordinal);
         Assert.Contains($"value=\"{setupCode}\"", setupPage, StringComparison.Ordinal);
-        Assert.Contains("TrueNAS LAN IP address", setupPage, StringComparison.Ordinal);
+        Assert.Contains("TrueNAS IP address", setupPage, StringComparison.Ordinal);
         Assert.Contains("TrueNAS API key", setupPage, StringComparison.Ordinal);
         Assert.Contains("<details class=\"setup-advanced\">", setupPage, StringComparison.Ordinal);
         Assert.Contains("<summary>Advanced</summary>", setupPage, StringComparison.Ordinal);
