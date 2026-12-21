@@ -33,12 +33,12 @@ public sealed class KeysConnectionPageTests : IClassFixture<McpApplicationFactor
 
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
-            ["TrueNasUri"] = "wss://192.168.1.50/api/current",
+            ["TrueNasHost"] = "192.168.1.50",
             ["TrueNasAllowInsecureCertificate"] = "true",
             ["TrueNasReadOnly"] = "true"
         }, cancellationToken);
         Assert.Contains("TrueNAS connection settings saved", page, StringComparison.Ordinal);
-        Assert.Contains("value=\"wss://192.168.1.50/api/current\"", page, StringComparison.Ordinal);
+        Assert.Contains("value=\"192.168.1.50\"", page, StringComparison.Ordinal);
         Assert.DoesNotContain("TrueNasUsername", page, StringComparison.Ordinal);
         Assert.Equal("wss://192.168.1.50/api/current", provider.Current.Uri);
         Assert.Equal("admin", provider.Current.Username);
@@ -54,19 +54,19 @@ public sealed class KeysConnectionPageTests : IClassFixture<McpApplicationFactor
 
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
-            ["TrueNasUri"] = "https://not-a-websocket",
+            ["TrueNasHost"] = "ftp://not-a-websocket",
             ["TrueNasApiKey"] = "1-new-secret-key",
             ["TrueNasAllowInsecureCertificate"] = "false",
             ["TrueNasReadOnly"] = "false"
         }, cancellationToken);
-        Assert.Contains("TrueNas:Uri must be an absolute ws:// or wss:// URI", page, StringComparison.Ordinal);
+        Assert.Contains("Enter a valid IP address, hostname, or wss:// URI.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("1-new-secret-key", page, StringComparison.Ordinal);
         Assert.Equal("wss://192.168.1.50/api/current", provider.Current.Uri);
         Assert.Equal("1-integration-test-key", provider.Current.ApiKey);
 
         page = await PostConnectionAsync(client, page, new Dictionary<string, string>
         {
-            ["TrueNasUri"] = "wss://192.168.1.50/api/current",
+            ["TrueNasHost"] = "192.168.1.50",
             ["TrueNasApiKey"] = "1-new-secret-key",
             ["TrueNasAllowInsecureCertificate"] = "false",
             ["TrueNasReadOnly"] = "false"

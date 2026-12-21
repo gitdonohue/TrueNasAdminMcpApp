@@ -53,7 +53,7 @@ public sealed class LoginModel : PageModel
     public string Token { get; set; } = string.Empty;
 
     [BindProperty]
-    public string TrueNasUri { get; set; } = string.Empty;
+    public string TrueNasHost { get; set; } = string.Empty;
 
     public string? ErrorMessage { get; private set; }
 
@@ -66,13 +66,13 @@ public sealed class LoginModel : PageModel
     public IActionResult OnGet()
     {
         Denied = Request.Query["denied"] == "1";
-        TrueNasUri = _trueNasOptions.Current.Uri;
+        TrueNasHost = TrueNasEndpoint.FormatHostAddress(_trueNasOptions.Current.Uri);
         return User.Identity?.IsAuthenticated == true ? RedirectToPage("/Admin/Keys") : Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
-        TrueNasUri = _trueNasOptions.Current.Uri;
+        TrueNasHost = TrueNasEndpoint.FormatHostAddress(_trueNasOptions.Current.Uri);
 
         if (!string.IsNullOrWhiteSpace(ApiKey))
         {
@@ -93,15 +93,23 @@ public sealed class LoginModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveTrueNasUriAsync()
+    public async Task<IActionResult> OnPostSaveTrueNasHostAsync()
     {
-        ModelState.Remove(nameof(TrueNasUri));
-        var submittedUri = (TrueNasUri ?? string.Empty).Trim();
+        ModelState.Remove(nameof(TrueNasHost));
+        var submittedHost = (TrueNasHost ?? string.Empty).Trim();
+        if (!TrueNasEndpoint.TryBuildUri(submittedHost, out var trueNasUri, out var trueNasError))
+        {
+            TrueNasHost = submittedHost;
+            ConnectionErrorMessage = trueNasError;
+            await RecordConnectionUpdateAsync("Failed", "TrueNAS IP address update from sign-in page failed.").ConfigureAwait(false);
+            return Page();
+        }
+
         var current = _trueNasOptions.Current;
         try
         {
             var candidate = current.Clone();
-            candidate.Uri = submittedUri;
+            candidate.Uri = trueNasUri;
             candidate.ApiKeyFile = string.Empty;
             OptionsValidation.ValidateTrueNas(candidate);
 
@@ -117,15 +125,15 @@ public sealed class LoginModel : PageModel
                 candidate.ApiKey);
             _trueNasOptions.Update(candidate);
 
-            TrueNasUri = candidate.Uri;
-            ConnectionStatusMessage = "TrueNAS connection URI saved. Try signing in again.";
-            await RecordConnectionUpdateAsync("Succeeded", $"Updated TrueNAS connection URI to {candidate.Uri}.").ConfigureAwait(false);
+            TrueNasHost = TrueNasEndpoint.FormatHostAddress(candidate.Uri);
+            ConnectionStatusMessage = "TrueNAS IP address saved. Try signing in again.";
+            await RecordConnectionUpdateAsync("Succeeded", $"Updated TrueNAS IP address to {TrueNasHost}.").ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OptionsValidationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
-            TrueNasUri = submittedUri;
+            TrueNasHost = submittedHost;
             ConnectionErrorMessage = exception.Message;
-            await RecordConnectionUpdateAsync("Failed", "TrueNAS connection URI update from sign-in page failed.").ConfigureAwait(false);
+            await RecordConnectionUpdateAsync("Failed", "TrueNAS IP address update from sign-in page failed.").ConfigureAwait(false);
         }
 
         return Page();

@@ -335,15 +335,15 @@
     <div class="panel-heading">
         <div>
             <h2 id="truenas-connection-heading">TrueNAS connection</h2>
-            <p>The app connects to TrueNAS from inside its container. Docker DNS does not resolve mDNS names such as <code>truenas.local</code> unless the container maps them; the quick manifest maps <code>truenas.local</code> automatically. If tool calls report a connection or name-resolution error, use the NAS's LAN IP here (for example <code>wss://192.168.1.10/api/current</code>).</p>
+            <p>The app connects to TrueNAS from inside its container. Enter the NAS&rsquo;s IP address; the app connects to <code>wss://ADDRESS/api/current</code> automatically. Include a port with the address when TrueNAS uses a custom HTTPS port. Docker DNS does not resolve mDNS names such as <code>truenas.local</code> unless the container maps them; the quick manifest maps <code>truenas.local</code> automatically, but the NAS&rsquo;s IP address is the reliable choice.</p>
         </div>
         <span class="count-badge">WebSocket JSON-RPC</span>
     </div>
     <form method="post" asp-page-handler="SaveTrueNasConnection" class="truenas-connection-form">
         <div class="certificate-fields">
             <div>
-                <label asp-for="TrueNasUri">TrueNAS WebSocket URI</label>
-                <input asp-for="TrueNasUri" placeholder="wss://192.168.1.10/api/current" autocomplete="off" spellcheck="false" aria-label="TrueNAS WebSocket URI" />
+                <label asp-for="TrueNasHost">TrueNAS IP address</label>
+                <input asp-for="TrueNasHost" placeholder="192.168.1.10" autocomplete="off" spellcheck="false" aria-label="TrueNAS IP address" />
             </div>
             <div>
                 <label asp-for="TrueNasApiKey">API key (leave blank to keep current)</label>
