@@ -237,6 +237,13 @@ td small { display: block; margin-top: 4px; color: var(--muted); font-size: 0.64
 .input-action:hover { color: var(--text); background: var(--surface-raised); }
 .login-card .form-footnote { margin: 18px 0 0; text-align: center; font-size: 0.65rem; }
 .login-card-secondary .form-footnote { margin-top: 14px; }
+.login-advanced { width: 100%; }
+.login-advanced > summary { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); cursor: pointer; color: var(--muted); font-size: 0.72rem; font-weight: 700; list-style: none; }
+.login-advanced > summary::-webkit-details-marker { display: none; }
+.login-advanced > summary::before { content: "▸"; color: var(--accent); font-size: 0.62rem; }
+.login-advanced[open] > summary::before { content: "▾"; }
+.login-advanced > summary:hover { color: var(--text); }
+.login-advanced-body { display: grid; gap: 14px; margin-top: 14px; }
 .local-admin-panel { margin-bottom: 20px; }
 .local-admin-form { display: grid; gap: 12px; padding: 20px 23px 23px; }
 .local-admin-form .button { justify-self: start; }

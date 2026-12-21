@@ -31,6 +31,8 @@ public sealed class TrueNasAdminSignInIntegrationTests : IClassFixture<McpApplic
             Assert.Contains("name=\"Password\"", loginPage, StringComparison.Ordinal);
             Assert.Contains("name=\"ApiKeyUsername\"", loginPage, StringComparison.Ordinal);
             Assert.Contains("name=\"ApiKey\"", loginPage, StringComparison.Ordinal);
+            Assert.Contains("<details class=\"login-advanced\">", loginPage, StringComparison.Ordinal);
+            Assert.Contains("<summary>Advanced</summary>", loginPage, StringComparison.Ordinal);
 
             using var loginResponse = await AdminPasswordIntegrationTests.PostLoginAsync(
                 client, "truenas-admin", "nas-password", loginPage, cancellationToken);
