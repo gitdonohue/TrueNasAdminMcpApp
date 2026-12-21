@@ -26,12 +26,10 @@ if (args.Length > 0 && args[0] == "--health-check")
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<AllowedHostsStore>();
-builder.Services.AddSingleton<IOptionsChangeTokenSource<HostFilteringOptions>, AllowedHostsChangeTokenSource>();
 builder.Services.AddOptions<HostFilteringOptions>()
-    .PostConfigure<AllowedHostsStore>((options, store) =>
+    .PostConfigure(options =>
     {
-        var allowedHosts = AllowedHostsConfiguration.GetCombinedHosts(builder.Configuration, store.Hosts);
+        var allowedHosts = AllowedHostsConfiguration.GetCombinedHosts(builder.Configuration);
         if (allowedHosts.Length > 0)
         {
             options.AllowedHosts = allowedHosts;
@@ -206,14 +204,6 @@ else
     app.Logger.LogInformation("MCP auto-lockdown is disabled; MCP will stay on until locked down manually.");
 }
 
-if (mcpOptions.LocalMcpHttpPort > 0 || mcpOptions.LocalAdminHttpPort > 0)
-{
-    app.Logger.LogInformation(
-        "Dedicated reverse-proxy HTTP ports configured: MCP-only {LocalMcpHttpPort}, admin-only {LocalAdminHttpPort}. Publish these listeners on loopback (127.0.0.1) only and include them in ASPNETCORE_URLS.",
-        mcpOptions.LocalMcpHttpPort,
-        mcpOptions.LocalAdminHttpPort);
-}
-
 var firstRun = app.Services.GetRequiredService<IFirstRunService>();
 if (firstRun.IsSetupRequired())
 {
@@ -286,11 +276,9 @@ foreach (var localAddress in hostAddressMatcher.GetLocalAddresses())
 app.UseMiddleware<HostOnlyGateMiddleware>();
 app.UseForwardedHeaders(forwardedHeaders);
 
-// Nginx Proxy Manager custom location /mcp-admin forwards the admin UI unchanged to
-// the admin-only local port. Redirect the bare prefix into the admin pages, then
-// treat /mcp-admin as the admin UI path base so forms, links, and assets stay under it.
-// Applying the path base before the local-port gate ensures /mcp-admin/mcp is still
-// rejected on the admin-only listener.
+// Nginx Proxy Manager custom location /mcp-admin forwards the admin UI unchanged.
+// Redirect the bare prefix into the admin pages, then treat /mcp-admin as the admin
+// UI path base so forms, links, and assets stay under it.
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
@@ -303,7 +291,6 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UsePathBase("/mcp-admin");
-app.UseMiddleware<LocalHttpPortGateMiddleware>();
 
 app.Use(async (context, next) =>
 {
@@ -366,14 +353,7 @@ app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" })).AllowAnonymous();
-app.MapGet("/", () => Results.Ok(new
-{
-    name = "TrueNAS Admin MCP",
-    endpoint = "/mcp",
-    transport = "Streamable HTTP",
-    authentication = "Bearer",
-    administration = "/Admin/Keys"
-})).RequireAuthorization("McpAccess");
+app.MapGet("/", (HttpContext context) => Results.Redirect($"{context.Request.PathBase}/Admin/Login")).AllowAnonymous();
 app.MapGet("/admin", (HttpContext context) => Results.Redirect($"{context.Request.PathBase}/Admin/Keys")).RequireAuthorization("WebAdmin");
 app.MapRazorPages().RequireRateLimiting("web");
 app.MapMcp("/mcp").RequireRateLimiting("mcp");

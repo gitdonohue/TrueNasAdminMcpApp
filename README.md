@@ -14,14 +14,14 @@ A C# 11 / ASP.NET Core application that lets an MCP-compatible LLM administer th
 - Stateless Streamable HTTP transport using the official MCP C# SDK.
 - Separate secrets for MCP client authentication and the upstream TrueNAS connection.
 - Administrator web UI with TrueNAS system administrator sign-in (TrueNAS username/password or a user-linked TrueNAS API key, verified live against TrueNAS with `FULL_ADMIN` required), an optional local fallback password (PBKDF2-hashed), and app administrator recovery bearer keys, plus hashed, expiring, revocable MCP keys and persistent activity monitoring.
-- Persistent, multiplexed TrueNAS WebSocket connection with timeouts, automatic reconnection after a disconnect, and editable connection settings in the admin UI.
+- Persistent, multiplexed TrueNAS WebSocket connection with timeouts and automatic reconnection after a disconnect.
 - Read-only discovery/query tools plus unrestricted public TrueNAS API calls for full administration.
 - Write confirmation and optional server-enforced read-only mode.
 - Purpose-built tools for snapshots, jobs, services, and TrueNAS apps.
 - Secret redaction, bounded query/result sizes, request-size limits, rate limiting, and host filtering.
 - Guided first-run web setup, no token files required.
-- Admin-controlled HTTP MCP endpoint, host-only access option for MCP, optional anonymous MCP access, MCP lockdown with an auto-lockdown timer (1 hour by default, or stay on indefinitely), dynamically managed allowed hostnames, and copyable endpoint URLs.
-- HTTP-only listeners with dedicated loopback-only ports for MCP and the admin UI behind an HTTPS reverse proxy such as Nginx, host-only MCP access mode, health probes, non-root container, and hardened Compose settings.
+- Admin-controlled HTTP MCP endpoint, host-only access option for MCP, optional anonymous MCP access, MCP lockdown with an auto-lockdown timer (1 hour by default, or stay on indefinitely), and copyable endpoint URLs.
+- Single HTTP listener on port `8081` for both `/mcp` and the admin UI behind an HTTPS reverse proxy such as Nginx, host-only MCP access mode, health probes, non-root container, and hardened Compose settings. A `GET /` redirects to the admin login page.
 - Unit tests, authenticated MCP protocol tests, web administration tests, and first-run setup integration tests.
 
 ## MCP tools
@@ -50,7 +50,7 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
 
 ## Deploy on TrueNAS SCALE (simple first-run setup)
 
-The quick-start manifest needs **two edits** near the top of the file: change `x-truenas-public-ip` to the actual LAN/public IP address of your TrueNAS box, and change `x-truenas-hostname` to your TrueNAS hostname or mDNS name. Both anchors feed `AllowedHosts`, the container's `extra_hosts` mapping, the public setup URL, and the TrueNAS WebSocket URI automatically. It needs no shell setup, no token files, and no TLS certificate files. Paste it into TrueNAS, start the app, and finish setup from the browser. The app itself serves HTTP only: for encrypted remote access, put MCP behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** for MCP in the admin UI. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
+The quick-start manifest needs **three edits** near the top of the file: change `x-truenas-public-ip` to the actual LAN/public IP address of your TrueNAS box, `x-truenas-hostname` to your TrueNAS hostname or mDNS name, and `x-truenas-allowed-domain` to your external reverse-proxy domain/wildcard (example `*.yourdomain.com`). These anchors feed `AllowedHosts`, the container's `extra_hosts` mapping, the public setup URL, and the TrueNAS WebSocket URI automatically. It needs no shell setup, no token files, and no TLS certificate files. Paste it into TrueNAS, start the app, and finish setup from the browser. The app itself serves HTTP only: for encrypted remote access, put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** for MCP in the admin UI. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
 
 ### 1. Create a TrueNAS API key
 
@@ -59,8 +59,8 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 ### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), change the two clearly marked variables near the top—`x-truenas-public-ip` (actual NAS IP address) and `x-truenas-hostname` (actual NAS hostname/mDNS name)—then paste the manifest into the custom configuration. These are the only values you need to edit; all dependent settings use them automatically.
-3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. The app serves HTTP only and publishes the general HTTP listener on `8081` for MCP and the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. The manifest also publishes dedicated local-only HTTP ports on `127.0.0.1`: `8082` (MCP-only) and `8083` (admin-only) for a reverse proxy such as Nginx on the same host; they are not reachable from the LAN. Put it behind an HTTPS reverse proxy and enable **Host-only access** in the admin UI so direct MCP requests from other machines are rejected. If host port 8082 or 8083 is already used, change or remove only the host side of that loopback mapping (for example `127.0.0.1:18082:8082`); keep `Mcp__LocalMcpHttpPort`/`Mcp__LocalAdminHttpPort` and the matching `ASPNETCORE_URLS` entry on the container-side port unless you change both together. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If you need a different TrueNAS address later, set it in the **Can't reach TrueNAS?** panel on the sign-in page.
+2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), change the three clearly marked variables near the top—`x-truenas-public-ip` (actual NAS IP address), `x-truenas-hostname` (actual NAS hostname/mDNS name), and `x-truenas-allowed-domain` (your external proxy domain/wildcard, for example `*.yourdomain.com`)—then paste the manifest into the custom configuration. These are the only values you need to edit; all dependent settings use them automatically.
+3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. The app serves HTTP only on the single port `8081` for both `/mcp` and the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. Put it behind an HTTPS reverse proxy and enable **Host-only access** in the admin UI so direct MCP requests from other machines are rejected. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If you need a different TrueNAS address later, set it in the **Can't reach TrueNAS?** panel on the sign-in page.
 
 ### 3. Complete setup in the browser
 
@@ -81,9 +81,9 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated app administrator recovery token **once** as a recovery and MCP credential.
 5. Copy the app recovery token immediately, then use **Continue to administration**. Sign in with your TrueNAS administrator username and password, a TrueNAS user API key, or the app recovery token, then open **Access keys**. That page shows a copyable MCP URL, lets you enable **Host-only access** for MCP (recommended after setting up an HTTPS reverse proxy such as Nginx on the same host), lets you enable optional anonymous MCP access, lets you lock down MCP or change the auto-lockdown timer, and lets you create separate MCP client keys (including 1-day keys).
 
-MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted and `/Setup` redirects to the administrator sign-in page. The MCP endpoint is `http://NAS_HOST:8081/mcp`; the app serves HTTP only, so place MCP behind an HTTPS reverse proxy such as Nginx for encrypted remote access and enable **Host-only access** so direct MCP requests from other machines are rejected. For a reverse proxy on the same NAS, the dedicated loopback-only ports expose `http://127.0.0.1:8082/mcp` (MCP only) and `http://127.0.0.1:8083/Admin/Keys` (admin only); see [HTTP-only behind an HTTPS reverse proxy](#http-only-behind-an-https-reverse-proxy).
+MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted and `/Setup` redirects to the administrator sign-in page. The MCP endpoint is `http://NAS_HOST:8081/mcp` and the admin UI is `http://NAS_HOST:8081/Admin/Keys` on the same port; a `GET /` redirects to `/Admin/Login`. The app serves HTTP only, so place it behind an HTTPS reverse proxy such as Nginx for encrypted remote access and enable **Host-only access** so direct MCP requests from other machines are rejected; see [HTTP-only behind an HTTPS reverse proxy](#http-only-behind-an-https-reverse-proxy).
 
-> The quick-start manifest exposes your TrueNAS IP and hostname as two top-level variables plus loopback fallbacks. The app serves HTTP only and is intended for a trusted LAN; put MCP behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** for MCP before exposing it beyond a trusted LAN. For a hardened pre-provisioned deployment, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) behind a local HTTPS reverse proxy as described below.
+> The quick-start manifest exposes your TrueNAS IP, hostname, and external allowed domain (default example `*.yourdomain.com`) as three top-level variables plus loopback fallbacks. The app serves HTTP only and is intended for a trusted LAN; put it behind an HTTPS reverse proxy such as Nginx and enable **Host-only access** for MCP before exposing it beyond a trusted LAN. For a hardened pre-provisioned deployment, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) behind a local HTTPS reverse proxy as described below.
 
 ### 4. Optional: use a host dataset instead of a named volume
 
@@ -133,7 +133,6 @@ The **Keys** view can:
 - An optional app-only **local fallback** password can be pre-provisioned with `Mcp__AdminUsername` and `Mcp__AdminPassword` or `Mcp__AdminPasswordFile` for sign-in when TrueNAS is unreachable. Configuration-managed credentials are hashed in memory and never written to disk. Administrator bearer keys and bootstrap tokens remain available for recovery and automation.
 - Show a copyable **MCP URL** derived from the address used to open the admin UI (through an HTTPS reverse proxy it shows the proxy URL).
 - Toggle **host-only access for MCP**: when enabled, MCP requests are accepted only from the host, loopback, or the Docker host gateway. The admin interface is not restricted by this option. Put MCP behind an HTTPS reverse proxy such as Nginx on the same host, then enable this option so direct MCP requests from other machines are rejected. It is off by default; while it is off, the admin page suggests setting up an HTTPS reverse proxy and enabling it. Host-only access persists in `/data/mcp-access.json`.
-- Manage **additional allowed hostnames**: add external reverse-proxy or domain names (for example `truenas-mcp.nanopyro.com`, or wildcards such as `*.example.com`) for the HTTP `Host` header filter. Changes take effect immediately without restarting the app and persist in `/data/allowed-hosts.json`. Hostnames supplied through `AllowedHosts` and `AllowedHostsAdditional__N` remain accepted alongside them.
 - Toggle **anonymous MCP access**: when enabled, MCP requests with no `Authorization` header use the server's configured TrueNAS permissions. Requests that present an invalid, expired, or revoked token are still rejected.
 - Toggle **MCP lockdown**: when enabled, every MCP request is rejected with HTTP 503 and the message `MCP access is locked down. Lift the lockdown in the TrueNAS Admin MCP admin page at /Admin/Keys before retrying.` The admin UI remains available so the lockdown can be lifted. Lockdown stays active until lifted manually.
 - Set the **auto-lockdown timer**: MCP automatically locks down after the selected time unlocked (default **1 hour** at first-run setup; presets from 15 minutes to 7 days, or **Infinite** to let MCP stay on until you lock it down manually). A prominent bar at the top of the page shows the live countdown with **Lock down now** and **Add time** buttons; adding time extends the current deadline without changing the saved timer duration. The countdown starts when MCP is unlocked, restarts whenever you lift lockdown or change the timer, and is persisted across restarts. Host-only, anonymous, and lockdown toggles are off by default and persist in `/data/mcp-access.json` with owner-only permissions.
@@ -153,7 +152,6 @@ Persistence is stored in `Mcp__DataDirectory` (`/data` in the supplied container
 - `activity.jsonl` - bounded activity history, compacted periodically to the configured retention.
 - `setup.code` - one-time setup code while setup is pending; deleted after completion.
 - `mcp-access.json` - persisted host-only, anonymous-MCP, lockdown, and auto-lockdown timer settings; written owner-only.
-- `allowed-hosts.json` - additional allowed HTTP `Host` names managed from the admin UI; written owner-only.
 - `dataprotection-keys/` - ASP.NET Core DataProtection keys for admin session and antiforgery cookies, persisted so sign-ins and forms survive container restarts and kept owner-only.
 
 The quick-start manifest keeps these files in the TrueNAS-managed `truenas-admin-mcp-data` Docker named volume under the Apps pool. Protect and back up the Apps pool accordingly. The hardened manifests mount an explicit host dataset at `/data`; keep that directory restricted to container UID `1000`. The default history limit is 5000 events.
@@ -164,33 +162,27 @@ For production, use [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yam
 
 ### HTTP-only behind an HTTPS reverse proxy
 
-The app listens on HTTP only and provides two dedicated local-only HTTP ports for an HTTPS-terminating reverse proxy such as Nginx on the same NAS:
-
-- `8082` (`Mcp__LocalMcpHttpPort`) serves only `/mcp` plus the `/health/live` and `/health/ready` probes. The external proxy terminates HTTPS; bearer authentication, host-only access for MCP, anonymous-access policy, rate limits, and MCP lockdown still apply.
-- `8083` (`Mcp__LocalAdminHttpPort`) serves only the admin UI: `/Admin/...`, `/admin`, `/`, its `/css` and `/js` assets, `/Setup` while setup is pending, and health probes. It rejects `/mcp`.
-
-Other routes on these ports return HTTP 404. Set a port to `0` to disable its port-specific routing, and make sure `ASPNETCORE_URLS` includes the listeners you want (the supplied manifests include `http://+:8082;http://+:8083`). Publish them **only on loopback**:
+The app listens on HTTP only on a single port (`8081`, `Mcp__HttpPort`) for both `/mcp` and the admin UI, including `/Admin/...`, `/admin`, `/`, `/Setup`, and health probes. A `GET /` redirects to `/Admin/Login`. When behind an HTTPS-terminating reverse proxy such as Nginx on the same NAS, publish the port only on loopback:
 
 ```yaml
 ports:
-  - "127.0.0.1:8082:8082"  # MCP-only, for the local reverse proxy
-  - "127.0.0.1:8083:8083"  # admin-only, for the local reverse proxy
+  - "127.0.0.1:8081:8081"
 ```
 
-When running natively, bind Kestrel directly to loopback (`http://127.0.0.1:8082;http://127.0.0.1:8083`). Never publish ports 8082 or 8083 on a LAN/WAN interface: they serve plain HTTP from the local proxy and expose MCP tokens or administrative traffic unencrypted if reached directly. Admin session cookies follow the request scheme, so they are marked `Secure` when the proxy sends `X-Forwarded-Proto: https`; forwarding headers are trusted only from loopback and local Docker host gateway addresses. After confirming the proxy works, enable **Host-only access** in **Access keys** so direct MCP requests from other machines are rejected (the admin interface is not restricted by that option). The quick-start manifest includes these loopback mappings; [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) is the hardened pre-provisioned HTTP-only deployment and publishes ports 8081, 8082, and 8083 on `127.0.0.1` only.
+When running natively, bind Kestrel directly to loopback (`http://127.0.0.1:8081`). Never publish port 8081 on a LAN/WAN interface when using this loopback-proxy setup: it serves plain HTTP and exposes MCP tokens or administrative traffic unencrypted if reached directly. Admin session cookies follow the request scheme, so they are marked `Secure` when the proxy sends `X-Forwarded-Proto: https`; forwarding headers are trusted only from loopback and local Docker host gateway addresses. After confirming the proxy works, enable **Host-only access** in **Access keys** so direct MCP requests from other machines are rejected (the admin interface is not restricted by that option). The quick-start manifest publishes port 8081 directly; [`deploy/truenas-app-http.yaml`](deploy/truenas-app-http.yaml) is the hardened pre-provisioned HTTP-only deployment and binds port 8081 to `127.0.0.1` only.
 
-Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. In hardened deployments, add the external proxy hostname(s) to `AllowedHosts` (or `AllowedHostsAdditional__N` entries) or add them at runtime under **Access keys → Allowed hostnames**; the quick-start manifest derives them from its top-level IP and hostname variables. Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
+Configure the proxy to preserve the `Authorization` and `Host` headers, send `X-Forwarded-For` and `X-Forwarded-Proto`, and support long-lived streaming responses without buffering. Add the external proxy domain/wildcard to `AllowedHosts` or `AllowedHostsAdditional__N` (the quick-start manifest uses the top-level `x-truenas-allowed-domain` variable, for example `*.yourdomain.com`). Forwarding headers are trusted only from local proxy addresses. For example, Nginx:
 
 ```nginx
-# MCP: https://mcp.example.com/mcp -> local-only HTTP 127.0.0.1:8082
+# MCP + admin: https://mcp.example.com/mcp and /Admin/Keys -> local-only HTTP 127.0.0.1:8081
 server {
     listen 443 ssl;
-    server_name mcp.example.com;
+    server_name mcp.example.com admin.example.com;
     ssl_certificate     /etc/nginx/certs/mcp.example.com.crt;
     ssl_certificate_key /etc/nginx/certs/mcp.example.com.key;
 
     location / {
-        proxy_pass http://127.0.0.1:8082;
+        proxy_pass http://127.0.0.1:8081;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -200,25 +192,9 @@ server {
         proxy_read_timeout 3600s;
     }
 }
-
-# Admin: https://admin.example.com/Admin/Keys -> local-only HTTP 127.0.0.1:8083
-server {
-    listen 443 ssl;
-    server_name admin.example.com;
-    ssl_certificate     /etc/nginx/certs/admin.example.com.crt;
-    ssl_certificate_key /etc/nginx/certs/admin.example.com.key;
-
-    location / {
-        proxy_pass http://127.0.0.1:8083;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
 ```
 
-MCP clients then connect to `https://mcp.example.com/mcp` with their bearer token, and administrators open `https://admin.example.com/Admin/Keys`. To share one external HTTPS hostname, route `location = /mcp` to `http://127.0.0.1:8082` and `/Admin/`, `/admin`, `/css/`, `/js/`, and (while setup is pending) `/Setup` to `http://127.0.0.1:8083`. The app also serves the admin UI under the `/mcp-admin` prefix, so a single custom location `/mcp-admin` to `http://127.0.0.1:8083` is sufficient. Keep the main HTTP listener on port 8081 reachable during first-run setup as described above.
+MCP clients then connect to `https://mcp.example.com/mcp` with their bearer token, and administrators open `https://mcp.example.com/Admin/Keys` (or `https://admin.example.com/Admin/Keys`). The app also serves the admin UI under the `/mcp-admin` prefix, so routing `/mcp-admin` to the same port works as well. Keep the main HTTP listener on port 8081 reachable during first-run setup as described above.
 
 A local health probe checks the HTTP loopback URL configured by `HEALTHCHECK_URL` (default `http://127.0.0.1:8081/health/live`).
 
@@ -283,8 +259,6 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__DataDirectory` | `data` (`/data` in Docker) | Writable storage for saved configuration, credential hashes, and activity history |
 | `Mcp__ActivityRetention` | `5000` | Maximum retained activity events, from 100 to 100000 |
 | `Mcp__HttpPort` | `8081` | HTTP port shown in setup and admin UI URLs |
-| `Mcp__LocalMcpHttpPort` | `8082` | Dedicated local-only HTTP port serving only MCP routes and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
-| `Mcp__LocalAdminHttpPort` | `8083` | Dedicated local-only HTTP port serving only admin UI routes/assets, setup, and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
 | `Mcp__PublicBaseUrl` | empty | Optional public base URL (for example `https://truenas.example.com` behind an HTTPS reverse proxy) used to print the full first-run setup URL in logs. When empty, the first concrete host in the combined `AllowedHosts` list is used with `Mcp__HttpPort` (the quick manifest puts your NAS public IP there) |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | Optional API-key owner username for TrueNAS releases that require `auth.login_ex` with a username; leave empty to authenticate with the API key alone |
@@ -302,9 +276,9 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `TrueNas__MaxQueryResults` | `200` | Maximum default/enforced query limit |
 | `TrueNas__MaxResultCharacters` | `250000` | Truncate larger tool results with guidance to narrow the query |
 | `AllowedHosts` | loopback only | Semicolon-separated MCP listener host names/IPs |
-| `AllowedHostsAdditional__0`, `AllowedHostsAdditional__1`, … | none | Additional allowed hostnames/IPs merged ahead of `AllowedHosts`; the quick-start manifest anchors these to its top-level public IP and hostname variables. More external proxy hostnames can also be added at runtime under **Access keys → Allowed hostnames**. |
-| `ASPNETCORE_URLS` | `http://+:8081` | HTTP listener URL(s); supplied manifests include the local-only HTTP ports `http://+:8082;http://+:8083` alongside `http://+:8081` |
-| `HEALTHCHECK_URL` | `http://127.0.0.1:8081/health/live` | Loopback URL used by the container health check; health probes are also served on ports 8082 and 8083 |
+| `AllowedHostsAdditional__0`, `AllowedHostsAdditional__1`, … | none | Additional allowed hostnames/IPs merged ahead of `AllowedHosts`; the quick-start manifest anchors these to its top-level public IP, hostname, and allowed domain (example `*.yourdomain.com`) variables. |
+| `ASPNETCORE_URLS` | `http://+:8081` | HTTP listener URL; the app serves both `/admin` and `/mcp` on this single port |
+| `HEALTHCHECK_URL` | `http://127.0.0.1:8081/health/live` | Loopback URL used by the container health check |
 
 The simple manifest uses the first-run wizard, which writes `truenas-settings.json` and an owner-only `truenas_api_key` into `/data`. The hardened pre-provisioned manifest instead uses file-based `Mcp__BearerTokenFile` and `TrueNas__ApiKeyFile` settings so pre-provisioned credentials are not embedded in the Compose definition and interactive setup is skipped. Inline settings remain available for local development and orchestrators with suitable secret injection.
 

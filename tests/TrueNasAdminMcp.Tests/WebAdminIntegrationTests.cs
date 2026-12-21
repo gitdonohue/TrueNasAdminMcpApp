@@ -48,6 +48,7 @@ public sealed class WebAdminIntegrationTests : IClassFixture<McpApplicationFacto
         Assert.DoesNotContain("Local fallback sign-in", keysPage, StringComparison.Ordinal);
         Assert.DoesNotContain("Nginx reverse proxy", keysPage, StringComparison.Ordinal);
         Assert.DoesNotContain("TrueNAS connection", keysPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Allowed hostnames", keysPage, StringComparison.Ordinal);
         Assert.Contains("value=\"http://localhost/mcp\"", keysPage, StringComparison.Ordinal);
         Assert.Contains("Protect remote MCP access with HTTPS", keysPage, StringComparison.Ordinal);
         Assert.Contains("Host-only access", keysPage, StringComparison.Ordinal);

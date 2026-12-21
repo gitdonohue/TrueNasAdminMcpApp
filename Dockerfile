@@ -32,7 +32,7 @@ ENV ASPNETCORE_URLS=http://+:8081 \
     HOME=/tmp
 
 USER 1000:1000
-EXPOSE 8081 8082 8083
+EXPOSE 8081
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD ["dotnet", "TrueNasAdminMcp.dll", "--health-check"]

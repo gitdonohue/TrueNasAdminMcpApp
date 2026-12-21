@@ -70,9 +70,7 @@ public sealed class TrueNasEndpointDiscovery : ITrueNasEndpointDiscovery, IDispo
         var options = _mcpOptions.Value;
         var excludedPorts = new HashSet<int>
         {
-            options.HttpPort,
-            options.LocalMcpHttpPort,
-            options.LocalAdminHttpPort
+            options.HttpPort
         };
         var probes = new List<Task<string?>>();
         foreach (var host in hosts)

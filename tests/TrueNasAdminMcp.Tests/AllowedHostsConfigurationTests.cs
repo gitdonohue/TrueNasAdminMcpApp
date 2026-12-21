@@ -18,7 +18,8 @@ public sealed class AdditionalAllowedHostsApplicationFactory : McpApplicationFac
             {
                 ["AllowedHosts"] = "localhost;127.0.0.1",
                 ["AllowedHostsAdditional:0"] = "192.168.1.50",
-                ["AllowedHostsAdditional:1"] = "truenas.local"
+                ["AllowedHostsAdditional:1"] = "truenas.local",
+                ["AllowedHostsAdditional:2"] = "*.example.com"
             });
         });
     }
@@ -43,6 +44,11 @@ public sealed class AllowedHostsConfigurationTests : IClassFixture<AdditionalAll
         request.Headers.Host = "192.168.1.50:8081";
         using var accepted = await client.SendAsync(request, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+
+        using var wildcardRequest = new HttpRequestMessage(HttpMethod.Get, "/health/live");
+        wildcardRequest.Headers.Host = "truenas-mcp.example.com";
+        using var wildcardAccepted = await client.SendAsync(wildcardRequest, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, wildcardAccepted.StatusCode);
 
         using var rejectedRequest = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         rejectedRequest.Headers.Host = "not-allowed.example";

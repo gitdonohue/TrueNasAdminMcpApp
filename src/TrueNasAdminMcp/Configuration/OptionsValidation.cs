@@ -67,24 +67,6 @@ public static class OptionsValidation
                 new[] { "Mcp:HttpPort must be between 1 and 65535." });
         }
 
-        if (options.LocalMcpHttpPort is < 0 or > 65535 || options.LocalAdminHttpPort is < 0 or > 65535)
-        {
-            throw new OptionsValidationException(
-                McpOptions.SectionName,
-                typeof(McpOptions),
-                new[] { "Mcp:LocalMcpHttpPort and Mcp:LocalAdminHttpPort must be between 0 and 65535 (0 disables the dedicated local port)." });
-        }
-
-        var localPorts = new[] { options.LocalMcpHttpPort, options.LocalAdminHttpPort }.Where(port => port != 0).ToArray();
-        if (localPorts.Distinct().Count() != localPorts.Length ||
-            localPorts.Contains(options.HttpPort))
-        {
-            throw new OptionsValidationException(
-                McpOptions.SectionName,
-                typeof(McpOptions),
-                new[] { "Mcp:LocalMcpHttpPort and Mcp:LocalAdminHttpPort must be distinct from each other and from Mcp:HttpPort when enabled." });
-        }
-
         if (!string.IsNullOrWhiteSpace(options.PublicBaseUrl) &&
             (!Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var publicBaseUri) ||
              (publicBaseUri.Scheme != Uri.UriSchemeHttp && publicBaseUri.Scheme != Uri.UriSchemeHttps)))

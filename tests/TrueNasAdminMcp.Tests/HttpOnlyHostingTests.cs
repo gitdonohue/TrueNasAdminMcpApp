@@ -42,4 +42,16 @@ public sealed class HttpOnlyHostingTests : IClassFixture<ProductionHttpApplicati
         using var health = await client.GetAsync("/health/live", cancellationToken);
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
     }
+
+    [Fact]
+    public async Task RootGet_RedirectsToAdminLogin()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var client = _factory.CreateClient(new() { AllowAutoRedirect = false });
+
+        using var root = await client.GetAsync("/", cancellationToken);
+
+        Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
+        Assert.Equal("/Admin/Login", root.Headers.Location?.OriginalString);
+    }
 }
