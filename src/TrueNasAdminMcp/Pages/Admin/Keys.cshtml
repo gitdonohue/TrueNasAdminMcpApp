@@ -39,7 +39,7 @@
         }
         else
         {
-            <div class="auto-lockdown-readout"><strong>Indefinitely</strong><span>no automatic lockdown scheduled</span></div>
+            <div class="auto-lockdown-readout"><strong>Infinite</strong><span>no automatic lockdown scheduled</span></div>
             <p class="auto-lockdown-detail">MCP stays on until you lock it down manually. Choose a duration under MCP connection below to enable the timer.</p>
         }
     </div>
@@ -168,7 +168,7 @@
             <div class="access-option access-option-timer">
                 <div>
                     <h3>Auto-lockdown timer</h3>
-                    <p>Lock down MCP automatically after this much time unlocked. The countdown starts when MCP is unlocked and restarts whenever you lift lockdown. Choose Indefinitely to let MCP stay on until you lock it down manually.</p>
+                    <p>Lock down MCP automatically after this much time unlocked. The countdown starts when MCP is unlocked and restarts whenever you lift lockdown. Choose Infinite to let MCP stay on until you lock it down manually.</p>
                     @if (Model.Lockdown)
                     {
                         <small class="field-help">Timer paused while lockdown is active. The countdown starts when you lift lockdown.</small>
@@ -195,7 +195,7 @@
                         {
                             <option value="@customMinutes" selected>@McpAccessPolicy.FormatDuration(customMinutes)</option>
                         }
-                        <option value="" selected="@(Model.AutoLockdownMinutes is null)">Indefinitely (stay on)</option>
+                        <option value="" selected="@(Model.AutoLockdownMinutes is null)">Infinite (stay on)</option>
                     </select>
                     <button class="button button-secondary" type="submit">Save timer</button>
                 </form>

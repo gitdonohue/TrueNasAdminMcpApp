@@ -327,7 +327,7 @@ public sealed class KeysModel : PageModel
 
         if (minutes is < McpAccessPolicy.MinAutoLockdownMinutes or > McpAccessPolicy.MaxAutoLockdownMinutes)
         {
-            ErrorMessage = "Auto-lockdown timer must be between 1 minute and 1 year, or Indefinitely.";
+            ErrorMessage = "Auto-lockdown timer must be between 1 minute and 1 year, or Infinite.";
             await LoadStateAsync().ConfigureAwait(false);
             return Page();
         }
@@ -336,8 +336,8 @@ public sealed class KeysModel : PageModel
         if (minutes is null)
         {
             StatusMessage = snapshot.Lockdown
-                ? "Auto-lockdown timer disabled. MCP will stay on indefinitely once you lift lockdown."
-                : "Auto-lockdown timer disabled. MCP will stay on indefinitely until you lock it down manually.";
+                ? "Auto-lockdown timer disabled (Infinite). MCP will stay on indefinitely once you lift lockdown."
+                : "Auto-lockdown timer disabled (Infinite). MCP will stay on indefinitely until you lock it down manually.";
         }
         else
         {
@@ -349,7 +349,7 @@ public sealed class KeysModel : PageModel
 
         await RecordAsync("Updated", minutes is { } value
             ? $"Auto-lockdown timer set to {McpAccessPolicy.FormatDuration(value)}."
-            : "Auto-lockdown timer disabled (stay on indefinitely).").ConfigureAwait(false);
+            : "Auto-lockdown timer set to Infinite (stay on indefinitely).").ConfigureAwait(false);
         await LoadStateAsync().ConfigureAwait(false);
         return Page();
     }

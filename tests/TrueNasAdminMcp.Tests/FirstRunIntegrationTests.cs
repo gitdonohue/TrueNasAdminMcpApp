@@ -30,7 +30,7 @@ public sealed class FirstRunIntegrationTests : IClassFixture<FirstRunApplication
         Assert.Contains("value=\"192.168.1.50\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("value=\"setup-query-prefill\"", setupPage, StringComparison.Ordinal);
         Assert.Contains("name=\"AutoLockdownMinutes\"", setupPage, StringComparison.Ordinal);
-        Assert.Contains("Indefinitely", setupPage, StringComparison.Ordinal);
+        Assert.Contains("Infinite", setupPage, StringComparison.Ordinal);
         var antiforgery = WebAdminIntegrationTests.GetAntiforgeryToken(setupPage);
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode;
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>

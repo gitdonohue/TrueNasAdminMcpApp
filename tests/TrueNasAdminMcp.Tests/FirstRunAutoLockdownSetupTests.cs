@@ -27,7 +27,7 @@ public sealed class FirstRunAutoLockdownSetupTests : IClassFixture<FirstRunIndef
         var setupCode = _factory.Services.GetRequiredService<IFirstRunService>().SetupCode!;
         var setupPage = await client.GetStringAsync($"/Setup?code={Uri.EscapeDataString(setupCode)}", cancellationToken);
         Assert.Contains("name=\"AutoLockdownMinutes\"", setupPage, StringComparison.Ordinal);
-        Assert.Contains("Indefinitely", setupPage, StringComparison.Ordinal);
+        Assert.Contains("Infinite", setupPage, StringComparison.Ordinal);
 
         using var response = await client.PostAsync("/Setup", new FormUrlEncodedContent(new Dictionary<string, string>
         {

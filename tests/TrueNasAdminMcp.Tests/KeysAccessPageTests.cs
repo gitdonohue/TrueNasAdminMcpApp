@@ -69,6 +69,7 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
         }), cancellationToken);
         var page = await loginResponse.Content.ReadAsStringAsync(cancellationToken);
         Assert.Contains("Auto-lockdown timer", page, StringComparison.Ordinal);
+        Assert.Contains("Infinite (stay on)", page, StringComparison.Ordinal);
         var policy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
 
         page = await PostFormAsync(client, page, "SetAutoLockdown", new Dictionary<string, string>
