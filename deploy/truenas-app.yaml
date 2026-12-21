@@ -1,51 +1,47 @@
 # Quick installation: Apps > Discover Apps > Custom App > Install via YAML.
 #
 # ==============================================================================
-# CHANGE THESE TWO VALUES BEFORE INSTALLING:
-#   x-truenas-public-ip: reachable LAN/public IP address of your TrueNAS box
-#   x-truenas-hostname:  TrueNAS hostname or mDNS name (used for the NAS itself)
-# Everything else in this file derives from these two values.
+# CHANGE THESE THREE VALUES BEFORE INSTALLING:
+#   x-truenas-public-ip:    reachable LAN/public IP address of your TrueNAS box
+#   x-truenas-hostname:     TrueNAS hostname or mDNS name (used for the NAS itself)
+#   x-truenas-allowed-domain: external reverse-proxy domain/wildcard for AllowedHosts
+#                             (example: *.yourdomain.com)
+# Everything else in this file derives from these values.
 # ==============================================================================
 x-truenas-public-ip: &truenas-public-ip "192.168.0.1"
 x-truenas-hostname: &truenas-hostname "truenas.local"
+x-truenas-allowed-domain: &truenas-allowed-domain "*.yourdomain.com"
 
 # Configuration, API key, storage initialization, and setup code are handled in
 # the app. Persistent data is kept in a TrueNAS-managed Docker named volume.
-# The app serves HTTP only. For encrypted remote access, put MCP behind an HTTPS
-# reverse proxy such as Nginx on this host, then enable Host-only access for MCP in
-# the admin UI after the proxy works.
-# Port 8081 is the general HTTP listener for MCP and the admin UI.
-# The public IP and hostname above are added to AllowedHosts; the setup URL and
-# TrueNAS WebSocket URI are derived automatically from the public IP. External
-# reverse-proxy hostnames can also be added at runtime under Access keys > Allowed hostnames.
+# The app serves HTTP only on port 8081 for both /mcp and /admin. For encrypted
+# remote access, put it behind an HTTPS reverse proxy such as Nginx on this host,
+# then enable Host-only access for MCP in the admin UI after the proxy works.
+# The public IP, hostname, and allowed domain above are added to AllowedHosts;
+# the setup URL and TrueNAS WebSocket URI are derived automatically from the IP.
 # Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps
 # the hostname above to the Docker host gateway so the container can reach the
 # TrueNAS WebSocket API on the NAS itself.
-# If the connection still fails, update the IP address in Access keys > TrueNAS
-# connection.
-# Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS
-# loopback (127.0.0.1) for a reverse proxy on the same NAS. Never publish these
-# ports on a LAN/WAN interface; they serve plain HTTP. Turning on Host-only
-# access for MCP blocks direct MCP requests from other hosts so only a local
-# reverse proxy can reach the MCP endpoint (the admin interface stays available).
+# If the connection still fails, update the TrueNAS IP on the sign-in page under
+# "Can't reach TrueNAS?".
+# Turning on Host-only access for MCP blocks direct MCP requests from other
+# hosts so only a local reverse proxy can reach the MCP endpoint (the admin
+# interface stays available).
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
       - "8081:8081"
-      - "127.0.0.1:8082:8082"
-      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
+      ASPNETCORE_URLS: "http://+:8081"
       HEALTHCHECK_URL: "http://127.0.0.1:8081/health/live"
       AllowedHosts: "localhost;127.0.0.1"
       AllowedHostsAdditional__0: *truenas-public-ip
       AllowedHostsAdditional__1: *truenas-hostname
+      AllowedHostsAdditional__2: *truenas-allowed-domain
       Mcp__DataDirectory: "/data"
       Mcp__HttpPort: "8081"
-      Mcp__LocalMcpHttpPort: "8082"
-      Mcp__LocalAdminHttpPort: "8083"
     extra_hosts:
       ? *truenas-hostname
       : host-gateway

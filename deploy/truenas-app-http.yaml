@@ -1,24 +1,23 @@
 # Hardened pre-provisioned HTTP deployment for an HTTPS reverse proxy on the same NAS.
-# HTTP is bound to NAS loopback ONLY. Port 8081 is the general HTTP listener;
-# port 8082 serves only MCP routes; port 8083 serves only the admin page and its assets.
-# Do not change these to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
+# HTTP is bound to NAS loopback ONLY on port 8081 for both /mcp and /admin.
+# Do not change this to 0.0.0.0 or publish HTTP on a LAN/WAN interface.
 # Enable Host-only access for MCP in the admin UI after confirming the reverse proxy works.
+#
+# CHANGE THIS VALUE to your external proxy domain/wildcard for AllowedHosts:
+x-truenas-allowed-domain: &truenas-allowed-domain "*.yourdomain.com"
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:8081:8081"
-      - "127.0.0.1:8082:8082"
-      - "127.0.0.1:8083:8083"
     environment:
-      ASPNETCORE_URLS: "http://+:8081;http://+:8082;http://+:8083"
-      HEALTHCHECK_URL: "http://127.0.0.1:8083/health/live"
-      AllowedHosts: "CHANGE_ME_PUBLIC_PROXY_DNS_NAME;localhost;127.0.0.1"
+      ASPNETCORE_URLS: "http://+:8081"
+      HEALTHCHECK_URL: "http://127.0.0.1:8081/health/live"
+      AllowedHosts: "localhost;127.0.0.1"
+      AllowedHostsAdditional__0: *truenas-allowed-domain
       Mcp__BearerTokenFile: "/run/secrets/mcp_token"
       Mcp__DataDirectory: "/data"
-      Mcp__LocalMcpHttpPort: "8082"
-      Mcp__LocalAdminHttpPort: "8083"
       TrueNas__Uri: "wss://CHANGE_ME_NAS_IP/api/current"
       TrueNas__ApiKeyFile: "/run/secrets/truenas_api_key"
       TrueNas__AllowInsecureTransport: "false"

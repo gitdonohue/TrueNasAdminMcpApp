@@ -129,11 +129,6 @@ else
                 <small>Uses the current address used to open this page.</small>
             </div>
         </div>
-        @if (!string.IsNullOrEmpty(Model.LocalProxyPortSummary))
-        {
-            <p class="muted"><small>Local-only reverse-proxy HTTP endpoints: @Model.LocalProxyPortSummary. Publish on loopback only; see the README for an Nginx example.</small></p>
-        }
-
         <div class="access-options" aria-label="MCP access controls">
             <div class="access-option access-option-lockdown @(Model.Lockdown ? "is-locked" : "")">
                 <div>
@@ -204,24 +199,6 @@ else
                 </form>
             </div>
         </div>
-    </div>
-</section>
-
-<section class="panel allowed-hosts-panel" aria-labelledby="allowed-hosts-heading">
-    <div class="panel-heading">
-        <div>
-            <h2 id="allowed-hosts-heading">Allowed hostnames</h2>
-            <p>Accept additional <code>Host</code> headers from external reverse proxies or domains, for example <code>truenas-mcp.nanopyro.com</code>. Changes take effect immediately without restarting the app; wildcards such as <code>*.example.com</code> are supported. Host filtering applies to the whole app, so add any proxy hostname used for the admin interface here as well.</p>
-        </div>
-        <span class="count-badge">Dynamic</span>
-    </div>
-    <div class="connection-body">
-        <form method="post" asp-page-handler="SaveAllowedHosts" class="allowed-hosts-form">
-            <label asp-for="AdditionalAllowedHosts">Additional allowed hostnames</label>
-            <textarea asp-for="AdditionalAllowedHosts" rows="3" placeholder="truenas-mcp.nanopyro.com" spellcheck="false" aria-label="Additional allowed hostnames"></textarea>
-            <small class="field-help">Separate multiple hostnames with commas, semicolons, spaces, or new lines. Hosts from container configuration: <code>@Model.ConfiguredAllowedHosts</code>.</small>
-            <button class="button button-primary" type="submit">Save allowed hostnames</button>
-        </form>
     </div>
 </section>
 

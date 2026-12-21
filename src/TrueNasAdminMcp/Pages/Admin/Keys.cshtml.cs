@@ -1,12 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Options;
-using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Security;
 
 namespace TrueNasAdminMcp.Pages.Admin;
@@ -16,25 +11,15 @@ public sealed class KeysModel : PageModel
     private readonly IApiKeyService _apiKeys;
     private readonly IActivityLog _activity;
     private readonly IMcpAccessPolicy _accessPolicy;
-    private readonly AllowedHostsStore _allowedHostsStore;
-    private readonly IConfiguration _configuration;
-    private readonly McpOptions _mcpOptions;
-    private bool _preserveAllowedHostsInput;
 
     public KeysModel(
         IApiKeyService apiKeys,
         IActivityLog activity,
-        IMcpAccessPolicy accessPolicy,
-        AllowedHostsStore allowedHostsStore,
-        IConfiguration configuration,
-        IOptions<McpOptions> mcpOptions)
+        IMcpAccessPolicy accessPolicy)
     {
         _apiKeys = apiKeys;
         _activity = activity;
         _accessPolicy = accessPolicy;
-        _allowedHostsStore = allowedHostsStore;
-        _configuration = configuration;
-        _mcpOptions = mcpOptions.Value;
     }
 
     public IReadOnlyList<ApiKeyRecord> Keys { get; private set; } = Array.Empty<ApiKeyRecord>();
@@ -50,11 +35,6 @@ public sealed class KeysModel : PageModel
     [BindProperty]
     [Range(1, 3650)]
     public int? ExpiresInDays { get; set; } = 90;
-
-    [BindProperty]
-    public string? AdditionalAllowedHosts { get; set; }
-
-    public string ConfiguredAllowedHosts { get; private set; } = string.Empty;
 
     public string? CreatedToken { get; private set; }
 
@@ -102,8 +82,6 @@ public sealed class KeysModel : PageModel
     public string McpUrl { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = string.Empty;
-
-    public string LocalProxyPortSummary { get; private set; } = string.Empty;
 
     public int ActiveCount => Keys.Count(key => GetStatus(key) == "Active");
 
@@ -316,34 +294,6 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveAllowedHostsAsync()
-    {
-        var submittedHosts = AllowedHostsStore.ParseHostList(AdditionalAllowedHosts);
-        try
-        {
-            var saved = await _allowedHostsStore.SetAsync(submittedHosts, HttpContext.RequestAborted).ConfigureAwait(false);
-            _preserveAllowedHostsInput = false;
-            AdditionalAllowedHosts = string.Join(Environment.NewLine, saved);
-            StatusMessage = saved.Count == 0
-                ? "Additional allowed hostnames cleared. Only the configured AllowedHosts remain accepted."
-                : $"Allowed hostnames saved: {string.Join(", ", saved)}. Requests with these Host headers are accepted immediately.";
-            await RecordAsync(
-                "Updated",
-                saved.Count == 0
-                    ? "Cleared additional allowed hostnames."
-                    : $"Updated additional allowed hostnames: {string.Join(", ", saved)}.").ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            _preserveAllowedHostsInput = true;
-            ErrorMessage = exception.Message;
-            await RecordAsync("Failed", "Allowed hostname update failed.").ConfigureAwait(false);
-        }
-
-        await LoadStateAsync().ConfigureAwait(false);
-        return Page();
-    }
-
     public static string GetStatus(ApiKeyRecord key)
     {
         if (key.RevokedUtc.HasValue)
@@ -363,57 +313,9 @@ public sealed class KeysModel : PageModel
         AutoLockdownMinutes = _accessPolicy.AutoLockdownMinutes;
         AutoLockdownAtUtc = _accessPolicy.AutoLockdownAtUtc;
 
-        var localProxyEndpoints = new List<string>();
-        if (_mcpOptions.LocalMcpHttpPort > 0)
-        {
-            localProxyEndpoints.Add($"MCP http://127.0.0.1:{_mcpOptions.LocalMcpHttpPort}/mcp");
-        }
-
-        if (_mcpOptions.LocalAdminHttpPort > 0)
-        {
-            localProxyEndpoints.Add($"admin http://127.0.0.1:{_mcpOptions.LocalAdminHttpPort}");
-        }
-
-        LocalProxyPortSummary = string.Join(" · ", localProxyEndpoints);
-        if (!_preserveAllowedHostsInput)
-        {
-            AdditionalAllowedHosts = string.Join(Environment.NewLine, _allowedHostsStore.Hosts);
-        }
-
-        var configuredAllowedHosts = AllowedHostsConfiguration.GetConfiguredHosts(_configuration);
-        ConfiguredAllowedHosts = configuredAllowedHosts.Length == 0
-            ? "(none configured)"
-            : string.Join(", ", configuredAllowedHosts);
-
-        var host = Request.Host.Host;
-        if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
-        {
-            host = "localhost";
-        }
-
-        var scheme = Request.Scheme;
-        var formattedHost = FormatHost(host);
-        var localKind = LocalHttpPortRouting.GetKind(HttpContext, _mcpOptions);
-        var endpointHost = Request.Host.Value;
-        if (Request.Host.Port is { } hostPort && localKind != LocalHttpPortKind.None &&
-            hostPort == HttpContext.Connection.LocalPort)
-        {
-            // Direct access to a dedicated local-only port: advertise the main listener instead.
-            endpointHost = $"{formattedHost}:{_mcpOptions.HttpPort}";
-        }
-
-        var origin = $"{scheme}://{Request.Host.Value}";
-        var endpointOrigin = $"{scheme}://{endpointHost}";
-        McpUrl = $"{endpointOrigin}/mcp";
+        var origin = $"{Request.Scheme}://{Request.Host.Value}";
+        McpUrl = $"{origin}/mcp";
         AdminUrl = $"{origin}{Request.PathBase}/Admin/Keys";
-    }
-
-    private static string FormatHost(string host)
-    {
-        var trimmed = host.Trim('[', ']');
-        return IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
-            ? $"[{trimmed}]"
-            : trimmed;
     }
 
     private Task RecordAsync(string outcome, string operation)
