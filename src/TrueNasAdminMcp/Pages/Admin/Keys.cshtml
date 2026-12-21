@@ -92,11 +92,11 @@
 }
 @if (!Model.HostOnly)
 {
-    <div class="alert alert-warning" role="note"><strong>Protect remote access with HTTPS.</strong> This app serves HTTP only. Put it behind an HTTPS reverse proxy such as Nginx on this host, then turn on <strong>Host-only access</strong> below so direct requests from other machines are rejected.</div>
+    <div class="alert alert-warning" role="note"><strong>Protect remote MCP access with HTTPS.</strong> This app serves HTTP only. Put MCP behind an HTTPS reverse proxy such as Nginx on this host, then turn on <strong>Host-only access</strong> below so direct MCP requests from other machines are rejected. The admin interface remains reachable and should also be protected by your proxy or firewall.</div>
 }
 else
 {
-    <div class="alert alert-success" role="status"><strong>Host-only access is enabled.</strong> Requests are accepted only from this host or its local reverse proxy.</div>
+    <div class="alert alert-success" role="status"><strong>Host-only access is enabled.</strong> MCP requests are accepted only from this host or its local reverse proxy. The admin interface is not restricted by this option.</div>
 }
 
 <section class="stats-grid" aria-label="Key summary">
@@ -140,7 +140,7 @@ else
                 </div>
             }
             <div class="endpoint-card endpoint-admin">
-                <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">@(Model.HostOnly ? "Host-only" : "Available")</span></div>
+                <div class="endpoint-title"><span class="eyebrow">ADMIN PAGE</span><span class="status-badge status-active">Available</span></div>
                 <div class="url-row">
                     <input id="admin-page-url" value="@Model.AdminUrl" readonly aria-label="Admin page URL" />
                     <button type="button" class="button button-secondary" data-copy-target="admin-page-url">Copy</button>
@@ -203,10 +203,10 @@ else
             <div class="access-option">
                 <div>
                     <h3>Host-only access</h3>
-                    <p>Accept MCP and admin requests only from this host, loopback, or the Docker host gateway. Set up an HTTPS reverse proxy such as Nginx on this host, then enable this option so direct requests from other machines are rejected.</p>
+                    <p>Accept MCP requests only from this host, loopback, or the Docker host gateway. The admin interface is not restricted by this option. Set up an HTTPS reverse proxy such as Nginx on this host, then enable this option so direct MCP requests from other machines are rejected.</p>
                 </div>
                 <span class="status-badge @(Model.HostOnly ? "status-active" : "status-neutral")">@(Model.HostOnly ? "Enabled" : "Disabled")</span>
-                <form method="post" asp-page-handler="SetHostOnlyAccess" data-confirm="@(Model.HostOnly ? "" : "Enable host-only access? Direct requests from other machines will be rejected immediately. Make sure your HTTPS reverse proxy on this host works first.")">
+                <form method="post" asp-page-handler="SetHostOnlyAccess" data-confirm="@(Model.HostOnly ? "" : "Enable host-only access? Direct MCP requests from other machines will be rejected immediately while the admin interface stays available. Make sure your HTTPS reverse proxy on this host works first.")">
                     <input type="hidden" name="enabled" value="@((!Model.HostOnly).ToString().ToLowerInvariant())" />
                     <button class="button @(Model.HostOnly ? "button-secondary" : "button-primary")" type="submit">@(Model.HostOnly ? "Disable host-only" : "Enable host-only")</button>
                 </form>

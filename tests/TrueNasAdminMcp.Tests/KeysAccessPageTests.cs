@@ -28,7 +28,7 @@ public sealed class KeysAccessPageTests : IClassFixture<McpApplicationFactory>
         var page = await loginResponse.Content.ReadAsStringAsync(cancellationToken);
         var policy = _factory.Services.GetRequiredService<IMcpAccessPolicy>();
 
-        Assert.Contains("Protect remote access with HTTPS", page, StringComparison.Ordinal);
+        Assert.Contains("Protect remote MCP access with HTTPS", page, StringComparison.Ordinal);
         Assert.Contains("Host-only access", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Non-HTTPS MCP access", page, StringComparison.Ordinal);
 

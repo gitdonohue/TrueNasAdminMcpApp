@@ -251,8 +251,8 @@ public sealed class KeysModel : PageModel
 
         await _accessPolicy.SetHostOnlyAsync(enabled, HttpContext.RequestAborted).ConfigureAwait(false);
         StatusMessage = enabled
-            ? "Host-only access enabled. Only requests from this host, loopback, or the Docker host gateway are accepted; connect through your HTTPS reverse proxy."
-            : "Host-only access disabled. Requests from other hosts are accepted under the other access rules.";
+            ? "Host-only access enabled. Only MCP requests from this host, loopback, or the Docker host gateway are accepted; connect MCP through your HTTPS reverse proxy. The admin interface remains available."
+            : "Host-only access disabled. MCP requests from other hosts are accepted under the other access rules.";
         await RecordAsync("Updated", $"Host-only access {(enabled ? "enabled" : "disabled")}.").ConfigureAwait(false);
         await LoadStateAsync().ConfigureAwait(false);
         return Page();

@@ -11,9 +11,9 @@ x-truenas-hostname: &truenas-hostname "truenas.local"
 
 # Configuration, API key, storage initialization, and setup code are handled in
 # the app. Persistent data is kept in a TrueNAS-managed Docker named volume.
-# The app serves HTTP only. For encrypted remote access, put it behind an HTTPS
-# reverse proxy such as Nginx on this host, then enable Host-only access in the
-# admin UI after the proxy works.
+# The app serves HTTP only. For encrypted remote access, put MCP behind an HTTPS
+# reverse proxy such as Nginx on this host, then enable Host-only access for MCP in
+# the admin UI after the proxy works.
 # Port 8081 is the general HTTP listener for MCP and the admin UI.
 # The public IP and hostname above are added to AllowedHosts; the setup URL and
 # TrueNAS WebSocket URI are derived automatically from the public IP.
@@ -25,8 +25,8 @@ x-truenas-hostname: &truenas-hostname "truenas.local"
 # Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS
 # loopback (127.0.0.1) for a reverse proxy on the same NAS. Never publish these
 # ports on a LAN/WAN interface; they serve plain HTTP. Turning on Host-only
-# access blocks direct requests from other hosts so only a local reverse proxy
-# can reach the app.
+# access for MCP blocks direct MCP requests from other hosts so only a local
+# reverse proxy can reach the MCP endpoint (the admin interface stays available).
 services:
   truenas-admin-mcp:
     image: ghcr.io/gitdonohue/truenas-admin-mcp:latest

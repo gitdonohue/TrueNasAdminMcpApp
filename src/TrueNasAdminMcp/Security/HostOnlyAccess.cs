@@ -108,7 +108,7 @@ public sealed class HostAddressMatcher
 public sealed class HostOnlyGateMiddleware
 {
     public const string RejectedMessage =
-        "This server only accepts requests from the host. Connect through the HTTPS reverse proxy on this host or turn off host-only access in the admin UI.";
+        "MCP access is only allowed from the host. Connect through the HTTPS reverse proxy on this host or turn off host-only access in the admin UI.";
 
     private readonly RequestDelegate _next;
 
@@ -119,7 +119,9 @@ public sealed class HostOnlyGateMiddleware
 
     public async Task InvokeAsync(HttpContext context, IMcpAccessPolicy access, HostAddressMatcher matcher)
     {
-        if (!access.HostOnly || matcher.IsHostAddress(context.Connection.RemoteIpAddress))
+        if (!access.HostOnly ||
+            !context.Request.Path.StartsWithSegments("/mcp") ||
+            matcher.IsHostAddress(context.Connection.RemoteIpAddress))
         {
             await _next(context).ConfigureAwait(false);
             return;
