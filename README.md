@@ -51,7 +51,7 @@ Use API versions/method schemas appropriate to the NAS release. `truenas_list_me
 
 ## Deploy on TrueNAS SCALE (simple first-run setup)
 
-The quick-start manifest has **no placeholders to edit**, no shell setup, no token files, no API-key files, and no PFX certificate. Paste it into TrueNAS, start the app, and configure everything from the browser. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
+The quick-start manifest needs **one edit**: replace `CHANGE_ME_PUBLIC_IP` with the public IP address of your TrueNAS box. It needs no shell setup, no token files, no API-key files, and no PFX certificate. Paste it into TrueNAS, start the app, and finish setup from the browser. Persistent data uses a TrueNAS-managed Docker named volume in the Apps pool.
 
 ### 1. Create a TrueNAS API key
 
@@ -60,8 +60,8 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
 ### 2. Install the custom app
 
 1. Open **Apps → Discover Apps → Custom App → Install via YAML**.
-2. Paste [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml) **as-is** into the custom configuration. Do not edit any values.
-3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8081`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. The manifest also publishes dedicated local-only HTTP ports on `127.0.0.1`: `8082` (MCP-only) and `8083` (admin-only) for a local HTTPS reverse proxy such as Nginx; they are not reachable from the LAN. If host port 8082 or 8083 is already used, change or remove only the host side of that loopback mapping (for example `127.0.0.1:18082:8082`); keep `Mcp__LocalMcpHttpPort`/`Mcp__LocalAdminHttpPort` and the matching `ASPNETCORE_URLS` entry on the container-side port unless you change both together. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If your NAS uses a different hostname, set its LAN IP in **Access keys → TrueNAS connection** after setup.
+2. In [`deploy/truenas-app.yaml`](deploy/truenas-app.yaml), replace `CHANGE_ME_PUBLIC_IP` with the public IP address of your TrueNAS box, then paste the manifest into the custom configuration. This is the only value you need to edit.
+3. Save and start the app. The manifest creates the `truenas-admin-mcp-data` named volume automatically in the TrueNAS Apps pool. It publishes HTTPS on `8443` and the optional plain-HTTP MCP listener on `8081`; HTTP MCP requests are rejected until enabled in the admin UI. If port 8081 is already used, remove that port mapping or map another host port and set `Mcp__HttpPort` to the external port used in URLs. The manifest also publishes dedicated local-only HTTP ports on `127.0.0.1`: `8082` (MCP-only) and `8083` (admin-only) for a local HTTPS reverse proxy such as Nginx; they are not reachable from the LAN. If host port 8082 or 8083 is already used, change or remove only the host side of that loopback mapping (for example `127.0.0.1:18082:8082`); keep `Mcp__LocalMcpHttpPort`/`Mcp__LocalAdminHttpPort` and the matching `ASPNETCORE_URLS` entry on the container-side port unless you change both together. The manifest also maps `truenas.local` (and `host.docker.internal`) to the Docker host gateway via `extra_hosts`, so the container can resolve the NAS's mDNS name when connecting to `/api/current`. If you need a different TrueNAS address later, set it in **Access keys → TrueNAS connection**.
 
 ### 3. Complete setup in the browser
 
@@ -70,22 +70,22 @@ In TrueNAS, create or select a dedicated user with the roles the integration nee
    ```text
    ================================================================================
    FIRST-RUN SETUP REQUIRED
-   Open this HTTPS setup URL: https://truenas.local:8443/Setup?code=setup-…
-   Or open this HTTP setup URL (available only until setup completes): http://truenas.local:8081/Setup?code=setup-…
+   Open this HTTPS setup URL: https://203.0.113.10:8443/Setup?code=setup-…
+   Or open this HTTP setup URL (available only until setup completes): http://203.0.113.10:8081/Setup?code=setup-…
    ================================================================================
    ```
 
-   The quick-start manifest sets `Mcp__PublicBaseUrl` to `https://truenas.local:8443` so these URLs are directly usable on the default TrueNAS mDNS name. If your NAS uses another hostname or IP, change `Mcp__PublicBaseUrl` to match, or use `YOUR_NAS_HOST` with port `8081` for HTTP or `8443` for HTTPS in place of `truenas.local`.
+   The quick-start manifest sets `Mcp__PublicBaseUrl` to your TrueNAS box's public IP (shown above as `203.0.113.10`), so these URLs are directly usable and open the wizard with that IP prefilled as the TrueNAS connection address.
 
 2. Open either setup URL. Opening `http://NAS_HOST:8081/Setup?code=…` runs the wizard over plain HTTP; this is allowed **only while first-run setup is incomplete** and the page displays an unencrypted-connection warning. Prefer the HTTPS URL outside a trusted LAN. When using HTTPS, accept the browser warning for the self-signed certificate; when using an IP address, the browser may also note a certificate name mismatch. Both setup URLs prefill the one-time setup code.
 
-3. In the wizard, enter the TrueNAS API key. The app identifies the API-key owner automatically; no TrueNAS or local username is required. You sign in to this app's admin page with a TrueNAS system administrator username and password, or a TrueNAS user API key linked to a full administrator account. The **auto-lockdown timer** defaults to **1 hour**; keep it, pick another duration, or choose **Indefinitely** to let MCP stay on until you lock it down manually. The setup code is prefilled. The wizard asks for the NAS's IP address or hostname (prefilled when you open the setup URL by IP) and connects to `wss://ADDRESS/api/current`; enter a full `wss://` URI instead when you need a custom port or path. The app connects to this URI from inside its container, where ordinary Docker DNS does not resolve mDNS `.local` names; the quick manifest's `extra_hosts` entry handles `truenas.local`, and the NAS's LAN IP (for example `192.168.1.10`) is the reliable choice for other hostnames. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
+3. In the wizard, enter the TrueNAS API key. The app identifies the API-key owner automatically; no TrueNAS or local username is required. You sign in to this app's admin page with a TrueNAS system administrator username and password, or a TrueNAS user API key linked to a full administrator account. The **auto-lockdown timer** defaults to **1 hour**; keep it, pick another duration, or choose **Indefinitely** to let MCP stay on until you lock it down manually. The setup code and NAS public IP are prefilled, and the app connects to `wss://ADDRESS/api/current`; enter a full `wss://` URI instead when you need a custom port or path. The app connects to this URI from inside its container, where ordinary Docker DNS does not resolve mDNS `.local` names; the public IP is the reliable choice, and the quick manifest's `extra_hosts` entry also handles `truenas.local`. Leave **Allow a self-signed TrueNAS certificate** enabled if your NAS uses its own self-signed certificate, or disable it when using a trusted CA. Choose read-only mode if this installation is monitoring-only.
 4. Submit the form. The app validates the settings, stores the connection configuration, and displays the generated app administrator recovery token **once** as a recovery and MCP credential.
 5. Copy the app recovery token immediately, then use **Continue to secure administration**. If you completed setup over HTTP, that link switches to the HTTPS admin URL automatically. Sign in with your TrueNAS administrator username and password, a TrueNAS user API key, or the app recovery token, then open **Access keys**. That page shows copyable HTTPS and HTTP MCP URLs, lets you enable optional non-HTTPS or anonymous MCP access, lets you lock down MCP or change the auto-lockdown timer, and lets you create separate MCP client keys (including 1-day keys).
 
 MCP requests and readiness return HTTP 503 until setup is complete. After setup finishes, the one-time setup code file is deleted, HTTP `/Setup` and `/Admin` pages return 404, and `/Setup` over HTTPS redirects to the administrator sign-in page. The MCP endpoints are `https://NAS_HOST:8443/mcp` and—when non-HTTPS access is enabled—`http://NAS_HOST:8081/mcp`. The HTTP listener serves only `/mcp` after setup, and only when non-HTTPS MCP access is enabled. For an HTTPS reverse proxy on the same NAS, the dedicated loopback-only ports expose `http://127.0.0.1:8082/mcp` (MCP only) and `http://127.0.0.1:8083/Admin/Keys` (admin only); see [HTTP only behind a local TLS reverse proxy](#http-only-behind-a-local-tls-reverse-proxy).
 
-> The zero-edit quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so it works without knowing the NAS address in advance. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
+> The quick-start manifest uses `AllowedHosts: "*"` and an auto-generated self-signed certificate (`*.local` plus loopback) so the only value you supply is your TrueNAS box's public IP. It is intended for encrypted initial setup on a trusted LAN. For production or access beyond a trusted LAN, use the hardened manifest with a trusted PFX and explicit host names as described below.
 
 ### 4. Optional: use a host dataset instead of a named volume
 
@@ -123,7 +123,7 @@ Create an MCP client key in **Access keys**, then configure the client:
 
 This server uses a pre-shared bearer token, not an OAuth login flow; enable static/custom HTTP headers in the client. The client must trust the HTTPS certificate.
 
-If tool calls fail with a connection error such as `Name or service not known (truenas.local:443)` or `Unable to connect to TrueNAS`, open **Access keys → TrueNAS connection** and set the NAS's LAN IP address (for example `wss://192.168.1.10/api/current`), or update the app with a quick manifest that includes the `extra_hosts` mapping. Changes take effect on the next MCP call without restarting the container.
+If tool calls fail with a connection error such as `Name or service not known` or `Unable to connect to TrueNAS at wss://…`, open **Access keys → TrueNAS connection** and set the NAS's public IP address (for example `wss://203.0.113.10/api/current`), or update the app with a quick manifest that includes the `extra_hosts` mapping. Changes take effect on the next MCP call without restarting the container.
 
 ## Web key management and activity monitoring
 
@@ -306,7 +306,7 @@ ASP.NET configuration environment variables use double underscores for nested ke
 | `Mcp__HttpsPort` | `8443` | HTTPS port used for the displayed URL when administered over HTTP (dev only) |
 | `Mcp__LocalMcpHttpPort` | `8082` | Dedicated local-only HTTP port serving only MCP routes and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
 | `Mcp__LocalAdminHttpPort` | `8083` | Dedicated local-only HTTP port serving only admin UI routes/assets, setup, and health probes; `0` disables port-specific routing; must be distinct from the other ports and included in `ASPNETCORE_URLS` |
-| `Mcp__PublicBaseUrl` | empty | Optional HTTPS base URL (for example `https://truenas.local:8443`) used to print the full HTTP and HTTPS first-run setup URLs in logs; the HTTP URL uses `Mcp__HttpPort` on the same host |
+| `Mcp__PublicBaseUrl` | empty | Optional HTTPS base URL (for example `https://203.0.113.10:8443`) used to print the full HTTP and HTTPS first-run setup URLs in logs; the HTTP URL uses `Mcp__HttpPort` on the same host |
 | `Nginx__ForwardHost` | `127.0.0.1` | Default host Nginx Proxy Manager uses to reach this app's local-only ports 8082/8083 when adding custom locations; can be edited and saved in the admin panel |
 | `TrueNas__Uri` | `wss://localhost/api/current` | Target JSON-RPC WebSocket URI when not saved through web setup |
 | `TrueNas__Username` | none | Optional API-key owner username for TrueNAS releases that require `auth.login_ex` with a username; leave empty to authenticate with the API key alone |

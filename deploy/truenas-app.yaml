@@ -1,13 +1,15 @@
-# Zero-edit quick installation: Apps > Discover Apps > Custom App > Install via YAML.
-# Paste as-is. Configuration, API key, storage initialization, and setup code are handled in the app.
+# Quick installation: Apps > Discover Apps > Custom App > Install via YAML.
+# Replace CHANGE_ME_PUBLIC_IP with the public IP address of your TrueNAS box; it is the
+# only value you need to edit. Configuration, API key, storage initialization, and setup
+# code are handled in the app.
 # Persistent data is kept in a TrueNAS-managed Docker named volume in the Apps pool.
 # Port 8443 serves HTTPS. Port 8081 is the optional plain-HTTP MCP listener; it rejects MCP until
 # non-HTTPS MCP access is enabled in the admin UI, and rejects all other HTTP requests.
-# Mcp__PublicBaseUrl builds the clickable first-run setup URL printed in the container logs.
-# Change it if your NAS is reached by a different hostname or IP.
+# Mcp__PublicBaseUrl builds the clickable first-run setup URLs printed in the container logs,
+# and opening those URLs prefills the same IP as the TrueNAS connection address.
 # Docker DNS does not resolve mDNS names such as truenas.local; extra_hosts maps them to the
 # Docker host gateway so the container can reach the TrueNAS WebSocket API on the NAS itself.
-# If the connection still fails, set the NAS's LAN IP in Access keys > TrueNAS connection.
+# If the connection still fails, update the URI in Access keys > TrueNAS connection.
 # Local-only ports 8082 (MCP) and 8083 (admin page) are published only on NAS loopback
 # (127.0.0.1) for an HTTPS-terminating reverse proxy on the same NAS. Never publish these
 # ports on a LAN/WAN interface; they accept plain HTTP from the local proxy.
@@ -29,7 +31,7 @@ services:
       Mcp__HttpsPort: "8443"
       Mcp__LocalMcpHttpPort: "8082"
       Mcp__LocalAdminHttpPort: "8083"
-      Mcp__PublicBaseUrl: "https://truenas.local:8443"
+      Mcp__PublicBaseUrl: "https://CHANGE_ME_PUBLIC_IP:8443"
     extra_hosts:
       - "truenas.local:host-gateway"
       - "host.docker.internal:host-gateway"
