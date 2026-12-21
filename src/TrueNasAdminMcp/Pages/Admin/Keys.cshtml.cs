@@ -6,6 +6,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
 using TrueNasAdminMcp.Nginx;
@@ -23,11 +24,14 @@ public sealed class KeysModel : PageModel
     private readonly TrueNasOptionsProvider _trueNasOptions;
     private readonly NginxDetectionService _nginxDetection;
     private readonly NginxProxyManagerService _nginxService;
+    private readonly AllowedHostsStore _allowedHostsStore;
+    private readonly IConfiguration _configuration;
     private readonly McpOptions _mcpOptions;
     private readonly NginxOptions _nginxOptions;
     private bool _preserveTrueNasInput;
     private bool _preserveNginxInput;
     private bool _preserveLocalAdminInput;
+    private bool _preserveAllowedHostsInput;
     private IReadOnlyList<NginxProxyHost>? _preloadedNginxHosts;
 
     public KeysModel(
@@ -38,6 +42,8 @@ public sealed class KeysModel : PageModel
         TrueNasOptionsProvider trueNasOptions,
         NginxDetectionService nginxDetection,
         NginxProxyManagerService nginxService,
+        AllowedHostsStore allowedHostsStore,
+        IConfiguration configuration,
         IOptions<McpOptions> mcpOptions,
         IOptions<NginxOptions> nginxOptions)
     {
@@ -48,6 +54,8 @@ public sealed class KeysModel : PageModel
         _trueNasOptions = trueNasOptions;
         _nginxDetection = nginxDetection;
         _nginxService = nginxService;
+        _allowedHostsStore = allowedHostsStore;
+        _configuration = configuration;
         _mcpOptions = mcpOptions.Value;
         _nginxOptions = nginxOptions.Value;
     }
@@ -95,6 +103,11 @@ public sealed class KeysModel : PageModel
 
     [BindProperty]
     public string? NginxForwardHost { get; set; }
+
+    [BindProperty]
+    public string? AdditionalAllowedHosts { get; set; }
+
+    public string ConfiguredAllowedHosts { get; private set; } = string.Empty;
 
     public string? CreatedToken { get; private set; }
 
@@ -390,6 +403,34 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
+    public async Task<IActionResult> OnPostSaveAllowedHostsAsync()
+    {
+        var submittedHosts = AllowedHostsStore.ParseHostList(AdditionalAllowedHosts);
+        try
+        {
+            var saved = await _allowedHostsStore.SetAsync(submittedHosts, HttpContext.RequestAborted).ConfigureAwait(false);
+            _preserveAllowedHostsInput = false;
+            AdditionalAllowedHosts = string.Join(Environment.NewLine, saved);
+            StatusMessage = saved.Count == 0
+                ? "Additional allowed hostnames cleared. Only the configured AllowedHosts remain accepted."
+                : $"Allowed hostnames saved: {string.Join(", ", saved)}. Requests with these Host headers are accepted immediately.";
+            await RecordAsync(
+                "Updated",
+                saved.Count == 0
+                    ? "Cleared additional allowed hostnames."
+                    : $"Updated additional allowed hostnames: {string.Join(", ", saved)}.").ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _preserveAllowedHostsInput = true;
+            ErrorMessage = exception.Message;
+            await RecordAsync("Failed", "Allowed hostname update failed.").ConfigureAwait(false);
+        }
+
+        await LoadStateAsync().ConfigureAwait(false);
+        return Page();
+    }
+
     public async Task<IActionResult> OnPostSaveTrueNasConnectionAsync()
     {
         var current = _trueNasOptions.Current;
@@ -637,6 +678,16 @@ public sealed class KeysModel : PageModel
         }
 
         LocalProxyPortSummary = string.Join(" · ", localProxyEndpoints);
+        if (!_preserveAllowedHostsInput)
+        {
+            AdditionalAllowedHosts = string.Join(Environment.NewLine, _allowedHostsStore.Hosts);
+        }
+
+        var configuredAllowedHosts = AllowedHostsConfiguration.GetConfiguredHosts(_configuration);
+        ConfiguredAllowedHosts = configuredAllowedHosts.Length == 0
+            ? "(none configured)"
+            : string.Join(", ", configuredAllowedHosts);
+
         if (!_preserveTrueNasInput)
         {
             var trueNas = _trueNasOptions.Current;

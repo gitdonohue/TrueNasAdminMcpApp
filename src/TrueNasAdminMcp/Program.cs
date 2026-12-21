@@ -27,10 +27,12 @@ if (args.Length > 0 && args[0] == "--health-check")
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddSingleton<AllowedHostsStore>();
+builder.Services.AddSingleton<IOptionsChangeTokenSource<HostFilteringOptions>, AllowedHostsChangeTokenSource>();
 builder.Services.AddOptions<HostFilteringOptions>()
-    .PostConfigure(options =>
+    .PostConfigure<AllowedHostsStore>((options, store) =>
     {
-        var allowedHosts = AllowedHostsConfiguration.GetCombinedHosts(builder.Configuration);
+        var allowedHosts = AllowedHostsConfiguration.GetCombinedHosts(builder.Configuration, store.Hosts);
         if (allowedHosts.Length > 0)
         {
             options.AllowedHosts = allowedHosts;
