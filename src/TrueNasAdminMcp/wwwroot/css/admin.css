@@ -93,22 +93,10 @@ code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
 .stat-card strong { display: block; margin: 6px 0 3px; font-size: 1.75rem; letter-spacing: -0.04em; }
 .stat-card small { color: var(--muted); font-size: 0.67rem; }
 .connection-panel { margin-bottom: 20px; }
-.nginx-panel { margin-bottom: 20px; }
-.truenas-connection-panel { margin-bottom: 20px; }
-.truenas-connection-form { display: grid; gap: 12px; padding: 20px 23px 23px; }
-.truenas-connection-form .button { justify-self: start; }
-.nginx-connection-form { padding: 0; }
-.nginx-connection-form .field-help { display: block; margin-top: 6px; }
-.nginx-location-form { display: grid; gap: 12px; padding: 18px 0 0; border-top: 1px solid var(--border); }
-.nginx-location-form label { display: block; margin-bottom: 6px; color: #c7d3e1; font-size: 0.7rem; font-weight: 650; }
-.nginx-location-form .field-help { display: block; margin-top: 7px; }
-.nginx-location-form .button { justify-self: start; }
 .connection-body { display: grid; gap: 18px; padding: 20px 22px 22px; }
 .endpoint-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .endpoint-card { padding: 16px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); }
 .endpoint-admin { grid-column: 1 / -1; }
-.certificate-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.certificate-fields label { display: block; margin-bottom: 6px; color: #c7d3e1; font-size: 0.7rem; font-weight: 650; }
 .endpoint-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
 .endpoint-title .eyebrow { margin-bottom: 0; }
 .url-row { display: flex; gap: 8px; }
@@ -251,12 +239,6 @@ textarea:focus { border-color: var(--accent-dark); box-shadow: 0 0 0 3px rgba(53
 .allowed-hosts-form label { color: #c7d3e1; font-size: 0.72rem; font-weight: 650; }
 .allowed-hosts-form .field-help { margin-top: 0; }
 .allowed-hosts-form .button { justify-self: start; }
-.local-admin-panel { margin-bottom: 20px; }
-.local-admin-form { display: grid; gap: 12px; padding: 20px 23px 23px; }
-.local-admin-form .button { justify-self: start; }
-.local-admin-form .certificate-fields label { display: block; margin-bottom: 6px; }
-.local-admin-status { display: grid; gap: 5px; padding: 18px 23px 23px; }
-.local-admin-status p { margin-bottom: 0; font-size: 0.71rem; }
 
 .setup-container { display: grid; min-height: 100vh; grid-template-columns: minmax(400px, 0.9fr) minmax(520px, 1.1fr); }
 .setup-intro { display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(38px, 6vw, 90px); border-right: 1px solid var(--border); background: radial-gradient(circle at 30% 40%, rgba(53, 212, 173, 0.1), transparent 40%), #0a1525; }
@@ -328,7 +310,6 @@ textarea:focus { border-color: var(--accent-dark); box-shadow: 0 0 0 3px rgba(53
   .connection-body { padding: 17px; }
   .access-option { align-items: flex-start; flex-wrap: wrap; }
   .access-option > div:first-child { flex-basis: 100%; }
-  .certificate-fields { grid-template-columns: 1fr; }
   .create-panel { display: block; }
   .bootstrap-note { margin-top: 22px; }
   .secret-value-row { flex-direction: column; }

@@ -2,62 +2,39 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using TrueNasAdminMcp.Configuration;
-using TrueNasAdminMcp.Nginx;
 using TrueNasAdminMcp.Security;
-using TrueNasAdminMcp.TrueNas;
 
 namespace TrueNasAdminMcp.Pages.Admin;
 
 public sealed class KeysModel : PageModel
 {
     private readonly IApiKeyService _apiKeys;
-    private readonly IAdminCredentialService _adminCredentials;
     private readonly IActivityLog _activity;
     private readonly IMcpAccessPolicy _accessPolicy;
-    private readonly TrueNasOptionsProvider _trueNasOptions;
-    private readonly NginxDetectionService _nginxDetection;
-    private readonly NginxProxyManagerService _nginxService;
     private readonly AllowedHostsStore _allowedHostsStore;
     private readonly IConfiguration _configuration;
     private readonly McpOptions _mcpOptions;
-    private readonly NginxOptions _nginxOptions;
-    private bool _preserveTrueNasInput;
-    private bool _preserveNginxInput;
-    private bool _preserveLocalAdminInput;
     private bool _preserveAllowedHostsInput;
-    private IReadOnlyList<NginxProxyHost>? _preloadedNginxHosts;
 
     public KeysModel(
         IApiKeyService apiKeys,
-        IAdminCredentialService adminCredentials,
         IActivityLog activity,
         IMcpAccessPolicy accessPolicy,
-        TrueNasOptionsProvider trueNasOptions,
-        NginxDetectionService nginxDetection,
-        NginxProxyManagerService nginxService,
         AllowedHostsStore allowedHostsStore,
         IConfiguration configuration,
-        IOptions<McpOptions> mcpOptions,
-        IOptions<NginxOptions> nginxOptions)
+        IOptions<McpOptions> mcpOptions)
     {
         _apiKeys = apiKeys;
-        _adminCredentials = adminCredentials;
         _activity = activity;
         _accessPolicy = accessPolicy;
-        _trueNasOptions = trueNasOptions;
-        _nginxDetection = nginxDetection;
-        _nginxService = nginxService;
         _allowedHostsStore = allowedHostsStore;
         _configuration = configuration;
         _mcpOptions = mcpOptions.Value;
-        _nginxOptions = nginxOptions.Value;
     }
 
     public IReadOnlyList<ApiKeyRecord> Keys { get; private set; } = Array.Empty<ApiKeyRecord>();
@@ -73,36 +50,6 @@ public sealed class KeysModel : PageModel
     [BindProperty]
     [Range(1, 3650)]
     public int? ExpiresInDays { get; set; } = 90;
-
-    [BindProperty]
-    public string? TrueNasHost { get; set; }
-
-    [BindProperty]
-    public string? TrueNasApiKey { get; set; }
-
-    [BindProperty]
-    public bool TrueNasAllowInsecureCertificate { get; set; }
-
-    [BindProperty]
-    public bool TrueNasReadOnly { get; set; }
-
-    [BindProperty]
-    public string? LocalAdminUsername { get; set; }
-
-    [BindProperty]
-    public string? LocalAdminPassword { get; set; }
-
-    [BindProperty]
-    public string? NginxUrl { get; set; }
-
-    [BindProperty]
-    public string? NginxIdentity { get; set; }
-
-    [BindProperty]
-    public string? NginxPassword { get; set; }
-
-    [BindProperty]
-    public string? NginxForwardHost { get; set; }
 
     [BindProperty]
     public string? AdditionalAllowedHosts { get; set; }
@@ -152,45 +99,11 @@ public sealed class KeysModel : PageModel
         (240, "+4 hours")
     };
 
-    public bool LocalAdminConfigured { get; private set; }
-
-    public bool LocalAdminManagedByConfiguration { get; private set; }
-
-    public string? LocalAdminConfiguredUsername { get; private set; }
-
     public string McpUrl { get; private set; } = string.Empty;
 
     public string AdminUrl { get; private set; } = string.Empty;
 
     public string LocalProxyPortSummary { get; private set; } = string.Empty;
-
-    public bool NginxDetected { get; private set; }
-
-    public string NginxDetectionName { get; private set; } = "Nginx";
-
-    public bool NginxAvailable { get; private set; }
-
-    public bool NginxPasswordConfigured { get; private set; }
-
-    public string? NginxErrorMessage { get; private set; }
-
-    public string? NginxStatusMessage { get; private set; }
-
-    public IReadOnlyList<NginxProxyHost> NginxProxyHosts { get; private set; } = Array.Empty<NginxProxyHost>();
-
-    public int? SavedProxyHostId { get; private set; }
-
-    public string NginxProxyHostDomain { get; private set; } = string.Empty;
-
-    public string NginxMcpEndpointUrl { get; private set; } = string.Empty;
-
-    public string NginxAdminEndpointUrl { get; private set; } = string.Empty;
-
-    public DateTimeOffset? NginxLocationsUpdatedUtc { get; private set; }
-
-    public int LocalMcpHttpPort => _mcpOptions.LocalMcpHttpPort;
-
-    public int LocalAdminHttpPort => _mcpOptions.LocalAdminHttpPort;
 
     public int ActiveCount => Keys.Count(key => GetStatus(key) == "Active");
 
@@ -431,211 +344,6 @@ public sealed class KeysModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostSaveTrueNasConnectionAsync()
-    {
-        var current = _trueNasOptions.Current;
-        var submittedHost = TrueNasHost;
-        var submittedApiKey = TrueNasApiKey;
-        try
-        {
-            if (!TrueNasEndpoint.TryBuildUri(submittedHost, out var trueNasUri, out var trueNasError))
-            {
-                throw new ArgumentException(trueNasError);
-            }
-
-            var candidate = current.Clone();
-            candidate.Uri = trueNasUri;
-            if (!string.IsNullOrWhiteSpace(submittedApiKey))
-            {
-                candidate.ApiKey = submittedApiKey.Trim();
-            }
-
-            candidate.ApiKeyFile = string.Empty;
-            candidate.AllowInsecureCertificate = TrueNasAllowInsecureCertificate;
-            candidate.ReadOnly = TrueNasReadOnly;
-            OptionsValidation.ValidateTrueNas(candidate);
-
-            FirstRunSettings.Save(
-                _mcpOptions.DataDirectory,
-                new FirstRunSettings
-                {
-                    Uri = candidate.Uri,
-                    Username = candidate.Username,
-                    AllowInsecureCertificate = candidate.AllowInsecureCertificate,
-                    ReadOnly = candidate.ReadOnly
-                },
-                candidate.ApiKey);
-            _trueNasOptions.Update(candidate);
-            TrueNasApiKey = string.Empty;
-            StatusMessage = "TrueNAS connection settings saved. New MCP calls use the updated connection.";
-            await RecordAsync("Updated", $"Updated TrueNAS connection settings for {TrueNasEndpoint.FormatHostAddress(candidate.Uri)}.").ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is OptionsValidationException or ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            _preserveTrueNasInput = true;
-            TrueNasHost = submittedHost;
-            TrueNasApiKey = string.Empty;
-            ErrorMessage = exception.Message;
-            await RecordAsync("Failed", "TrueNAS connection settings update failed.").ConfigureAwait(false);
-        }
-
-        await LoadStateAsync().ConfigureAwait(false);
-        return Page();
-    }
-
-    public async Task<IActionResult> OnPostSaveLocalAdminAsync()
-    {
-        var submittedUsername = LocalAdminUsername ?? string.Empty;
-        var submittedPassword = LocalAdminPassword ?? string.Empty;
-        ModelState.Remove(nameof(LocalAdminPassword));
-        LocalAdminPassword = string.Empty;
-
-        try
-        {
-            var snapshot = await _adminCredentials.SetAsync(
-                submittedUsername,
-                submittedPassword,
-                HttpContext.RequestAborted).ConfigureAwait(false);
-            LocalAdminUsername = snapshot.Username;
-            LocalAdminPassword = string.Empty;
-            _preserveLocalAdminInput = false;
-            StatusMessage = $"Local administrator sign-in updated for '{snapshot.Username}'. Older sessions using the previous password were signed out.";
-            await RecordAsync("Updated", $"Updated local administrator sign-in for '{snapshot.Username}'.").ConfigureAwait(false);
-            if (User.FindFirstValue(BearerAuthenticationHandler.KeyIdClaim) == AdminCredentialService.LocalAdminKeyId)
-            {
-                await RefreshLocalAdminSessionAsync(snapshot.Username).ConfigureAwait(false);
-            }
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            _preserveLocalAdminInput = true;
-            LocalAdminPassword = string.Empty;
-            ErrorMessage = exception.Message;
-            await RecordAsync("Failed", "Local administrator sign-in update failed.").ConfigureAwait(false);
-        }
-
-        await LoadStateAsync().ConfigureAwait(false);
-        return Page();
-    }
-
-    public async Task<IActionResult> OnPostSaveNginxConnectionAsync()
-    {
-        NginxStatusMessage = null;
-        NginxErrorMessage = null;
-        var submittedUrl = NginxUrl?.Trim() ?? string.Empty;
-        var submittedIdentity = NginxIdentity?.Trim() ?? string.Empty;
-        var submittedForwardHost = NginxForwardHost?.Trim() ?? string.Empty;
-        var submittedPassword = NginxPassword ?? string.Empty;
-        var savedPassword = NginxProxyManagerSettings.ReadPassword(_mcpOptions.DataDirectory) ?? string.Empty;
-        var password = string.IsNullOrEmpty(submittedPassword) ? savedPassword : submittedPassword;
-        ModelState.Remove(nameof(NginxPassword));
-        NginxPassword = string.Empty;
-
-        try
-        {
-            NginxProxyManagerService.ValidateForwardHost(submittedForwardHost);
-            if (string.IsNullOrEmpty(password))
-            {
-                throw new ArgumentException("Enter the Nginx Proxy Manager admin password.");
-            }
-
-            var normalizedUrl = NormalizeNginxUrl(submittedUrl);
-            var hosts = await _nginxService.GetProxyHostsAsync(normalizedUrl, submittedIdentity, password, HttpContext.RequestAborted).ConfigureAwait(false);
-            var saved = NginxProxyManagerSettings.Load(_mcpOptions.DataDirectory);
-            var sameTarget = string.Equals(saved.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(saved.Identity, submittedIdentity, StringComparison.OrdinalIgnoreCase);
-            if (!sameTarget)
-            {
-                saved.ProxyHostId = null;
-                saved.ProxyHostDomain = string.Empty;
-                saved.McpEndpointUrl = string.Empty;
-                saved.AdminEndpointUrl = string.Empty;
-                saved.LocationsUpdatedUtc = null;
-            }
-
-            saved.Url = normalizedUrl;
-            saved.Identity = submittedIdentity;
-            saved.ForwardHost = submittedForwardHost;
-            NginxProxyManagerSettings.Save(_mcpOptions.DataDirectory, saved, password);
-            _preloadedNginxHosts = hosts;
-            _preserveNginxInput = false;
-            NginxStatusMessage = hosts.Count == 0
-                ? "Connected to Nginx Proxy Manager, but no existing proxy hosts were found. Create a proxy host in Nginx Proxy Manager first."
-                : $"Connected to Nginx Proxy Manager and loaded {hosts.Count} proxy host(s).";
-            await RecordAsync("Updated", $"Saved Nginx Proxy Manager connection to {new Uri(normalizedUrl).Host}.").ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is NginxProxyManagerException or ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            _preserveNginxInput = true;
-            _preloadedNginxHosts = Array.Empty<NginxProxyHost>();
-            NginxPassword = string.Empty;
-            NginxErrorMessage = exception.Message;
-            await RecordAsync("Failed", "Nginx Proxy Manager connection update failed.").ConfigureAwait(false);
-        }
-
-        await LoadStateAsync().ConfigureAwait(false);
-        return Page();
-    }
-
-    public async Task<IActionResult> OnPostAddNginxLocationsAsync(int? proxyHostId)
-    {
-        NginxStatusMessage = null;
-        NginxErrorMessage = null;
-        var saved = NginxProxyManagerSettings.Load(_mcpOptions.DataDirectory);
-        var password = NginxProxyManagerSettings.ReadPassword(_mcpOptions.DataDirectory) ?? string.Empty;
-        try
-        {
-            if (proxyHostId is null or <= 0)
-            {
-                throw new ArgumentException("Select an existing Nginx Proxy Manager proxy host.");
-            }
-
-            if (string.IsNullOrWhiteSpace(saved.Url) || string.IsNullOrWhiteSpace(saved.Identity) || string.IsNullOrEmpty(password))
-            {
-                throw new InvalidOperationException("Save the Nginx Proxy Manager connection before adding custom locations.");
-            }
-
-            var forwardHost = string.IsNullOrWhiteSpace(saved.ForwardHost) ? _nginxOptions.ForwardHost : saved.ForwardHost;
-            var host = await _nginxService.AddMcpLocationsAsync(
-                saved.Url,
-                saved.Identity,
-                password,
-                proxyHostId.Value,
-                forwardHost,
-                HttpContext.RequestAborted).ConfigureAwait(false);
-            var domain = host.PrimaryDomain;
-            if (string.IsNullOrWhiteSpace(domain))
-            {
-                throw new NginxProxyManagerException($"Proxy host {proxyHostId.Value} does not have a domain name.");
-            }
-
-            var mcpEndpoint = NginxProxyManagerService.BuildEndpointUrl(host, "/mcp");
-            var adminEndpoint = NginxProxyManagerService.BuildEndpointUrl(host, "/mcp-admin");
-            saved.ProxyHostId = host.Id;
-            saved.ProxyHostDomain = domain;
-            saved.McpEndpointUrl = mcpEndpoint;
-            saved.AdminEndpointUrl = adminEndpoint;
-            saved.LocationsUpdatedUtc = DateTimeOffset.UtcNow;
-            NginxProxyManagerSettings.Save(_mcpOptions.DataDirectory, saved, password);
-            _preloadedNginxHosts = await TryLoadNginxHostsAsync(saved.Url, saved.Identity, password).ConfigureAwait(false);
-            NginxStatusMessage = $"Added /mcp and /mcp-admin custom locations to {domain} in Nginx Proxy Manager.";
-            await RecordAsync("Updated", $"Added /mcp and /mcp-admin Nginx custom locations to proxy host {domain}.").ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is NginxProxyManagerException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            NginxErrorMessage = exception.Message;
-            if (!string.IsNullOrWhiteSpace(saved.Url) && !string.IsNullOrWhiteSpace(saved.Identity) && !string.IsNullOrEmpty(password))
-            {
-                _preloadedNginxHosts = await TryLoadNginxHostsAsync(saved.Url, saved.Identity, password).ConfigureAwait(false);
-            }
-
-            await RecordAsync("Failed", "Adding Nginx custom locations failed.").ConfigureAwait(false);
-        }
-
-        await LoadStateAsync().ConfigureAwait(false);
-        return Page();
-    }
-
     public static string GetStatus(ApiKeyRecord key)
     {
         if (key.RevokedUtc.HasValue)
@@ -654,17 +362,6 @@ public sealed class KeysModel : PageModel
         Lockdown = _accessPolicy.Lockdown;
         AutoLockdownMinutes = _accessPolicy.AutoLockdownMinutes;
         AutoLockdownAtUtc = _accessPolicy.AutoLockdownAtUtc;
-        var localAdmin = _adminCredentials.Current;
-        LocalAdminConfigured = localAdmin is not null;
-        LocalAdminManagedByConfiguration = localAdmin?.ManagedByConfiguration == true;
-        LocalAdminConfiguredUsername = localAdmin?.Username;
-        if (!_preserveLocalAdminInput)
-        {
-            LocalAdminUsername = localAdmin?.Username ?? string.Empty;
-        }
-
-        ModelState.Remove(nameof(LocalAdminPassword));
-        LocalAdminPassword = string.Empty;
 
         var localProxyEndpoints = new List<string>();
         if (_mcpOptions.LocalMcpHttpPort > 0)
@@ -687,17 +384,6 @@ public sealed class KeysModel : PageModel
         ConfiguredAllowedHosts = configuredAllowedHosts.Length == 0
             ? "(none configured)"
             : string.Join(", ", configuredAllowedHosts);
-
-        if (!_preserveTrueNasInput)
-        {
-            var trueNas = _trueNasOptions.Current;
-            TrueNasHost = TrueNasEndpoint.FormatHostAddress(trueNas.Uri);
-            TrueNasApiKey = string.Empty;
-            TrueNasAllowInsecureCertificate = trueNas.AllowInsecureCertificate;
-            TrueNasReadOnly = trueNas.ReadOnly;
-        }
-
-        await LoadNginxStateAsync().ConfigureAwait(false);
 
         var host = Request.Host.Host;
         if (string.IsNullOrWhiteSpace(host) || Uri.CheckHostName(host.Trim('[', ']')) == UriHostNameType.Unknown)
@@ -722,107 +408,12 @@ public sealed class KeysModel : PageModel
         AdminUrl = $"{origin}{Request.PathBase}/Admin/Keys";
     }
 
-    private async Task LoadNginxStateAsync()
-    {
-        var detection = await _nginxDetection.DetectAsync(HttpContext.RequestAborted).ConfigureAwait(false);
-        NginxDetected = detection.IsRunning;
-        NginxDetectionName = detection.Name ?? "Nginx";
-        var saved = NginxProxyManagerSettings.Load(_mcpOptions.DataDirectory);
-        var password = NginxProxyManagerSettings.ReadPassword(_mcpOptions.DataDirectory);
-        NginxPasswordConfigured = !string.IsNullOrEmpty(password);
-        var hasSavedConnection = !string.IsNullOrWhiteSpace(saved.Url) && !string.IsNullOrWhiteSpace(saved.Identity);
-        NginxAvailable = NginxDetected || hasSavedConnection;
-        if (!_preserveNginxInput)
-        {
-            NginxUrl = !string.IsNullOrWhiteSpace(saved.Url)
-                ? saved.Url
-                : detection.SuggestedUrl ?? "http://host.docker.internal:81";
-            NginxIdentity = saved.Identity;
-            NginxForwardHost = !string.IsNullOrWhiteSpace(saved.ForwardHost) ? saved.ForwardHost : _nginxOptions.ForwardHost;
-        }
-
-        SavedProxyHostId = saved.ProxyHostId;
-        NginxProxyHostDomain = saved.ProxyHostDomain;
-        NginxMcpEndpointUrl = saved.McpEndpointUrl;
-        NginxAdminEndpointUrl = saved.AdminEndpointUrl;
-        NginxLocationsUpdatedUtc = saved.LocationsUpdatedUtc;
-
-        if (_preloadedNginxHosts is not null)
-        {
-            NginxProxyHosts = _preloadedNginxHosts;
-            return;
-        }
-
-        if (NginxAvailable && hasSavedConnection && !string.IsNullOrEmpty(password))
-        {
-            try
-            {
-                NginxProxyHosts = await _nginxService.GetProxyHostsAsync(
-                    saved.Url,
-                    saved.Identity,
-                    password,
-                    HttpContext.RequestAborted).ConfigureAwait(false);
-            }
-            catch (NginxProxyManagerException exception)
-            {
-                NginxErrorMessage ??= exception.Message;
-            }
-        }
-    }
-
-    private async Task<IReadOnlyList<NginxProxyHost>> TryLoadNginxHostsAsync(string url, string identity, string password)
-    {
-        try
-        {
-            return await _nginxService.GetProxyHostsAsync(url, identity, password, HttpContext.RequestAborted).ConfigureAwait(false);
-        }
-        catch (NginxProxyManagerException)
-        {
-            return Array.Empty<NginxProxyHost>();
-        }
-    }
-
-    private static string NormalizeNginxUrl(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
-            !string.IsNullOrEmpty(uri.UserInfo) ||
-            !string.IsNullOrEmpty(uri.Query) ||
-            !string.IsNullOrEmpty(uri.Fragment))
-        {
-            throw new ArgumentException("Enter an absolute http:// or https:// URL for the Nginx Proxy Manager admin interface, without credentials, a query string, or a fragment.");
-        }
-
-        return uri.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath.TrimEnd('/');
-    }
-
     private static string FormatHost(string host)
     {
         var trimmed = host.Trim('[', ']');
         return IPAddress.TryParse(trimmed, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6
             ? $"[{trimmed}]"
             : trimmed;
-    }
-
-    private async Task RefreshLocalAdminSessionAsync(string username)
-    {
-        var sessionStamp = _adminCredentials.GetSessionStamp();
-        if (sessionStamp is null)
-        {
-            await HttpContext.SignOutAsync(WebCookieAuthentication.SchemeName).ConfigureAwait(false);
-            return;
-        }
-
-        var identity = new ClaimsIdentity(WebCookieAuthentication.SchemeName);
-        identity.AddClaim(new Claim(ClaimTypes.Name, username));
-        identity.AddClaim(new Claim(ClaimTypes.Role, ApiKeyRoles.Administrator));
-        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyIdClaim, AdminCredentialService.LocalAdminKeyId));
-        identity.AddClaim(new Claim(BearerAuthenticationHandler.KeyNameClaim, username));
-        identity.AddClaim(new Claim(WebCookieAuthentication.LocalAdminSessionClaim, sessionStamp));
-        await HttpContext.SignInAsync(
-            WebCookieAuthentication.SchemeName,
-            new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = false, AllowRefresh = true }).ConfigureAwait(false);
     }
 
     private Task RecordAsync(string outcome, string operation)

@@ -109,18 +109,6 @@ public static class OptionsValidation
         }
     }
 
-    public static void ValidateNginx(NginxOptions options)
-    {
-        try
-        {
-            Nginx.NginxProxyManagerService.ValidateForwardHost(options.ForwardHost);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new OptionsValidationException(NginxOptions.SectionName, typeof(NginxOptions), new[] { $"Nginx:ForwardHost is invalid: {exception.Message}" });
-        }
-    }
-
     public static void ValidateTrueNas(TrueNasOptions options)
     {
         ResolveFileSecret(options.ApiKey, options.ApiKeyFile, "TrueNas:ApiKeyFile", value => options.ApiKey = value);
