@@ -120,7 +120,7 @@ public sealed class TrueNasClientIntegrationTests : IAsyncLifetime
         var failure = await Assert.ThrowsAsync<WebSocketException>(() =>
             client.CallAsync("system.info", Array.Empty<JsonElement>(), TestContext.Current.CancellationToken));
         Assert.Contains("127.0.0.1:1", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("Access keys > TrueNAS connection", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Can't reach TrueNAS?", failure.Message, StringComparison.Ordinal);
 
         options.Uri = _uri!.ToString();
         provider.Update(options);

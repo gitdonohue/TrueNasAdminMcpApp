@@ -15,7 +15,6 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
 using TrueNasAdminMcp;
 using TrueNasAdminMcp.Configuration;
-using TrueNasAdminMcp.Nginx;
 using TrueNasAdminMcp.Security;
 using TrueNasAdminMcp.Tools;
 using TrueNasAdminMcp.TrueNas;
@@ -41,9 +40,6 @@ builder.Services.AddOptions<HostFilteringOptions>()
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.SectionName))
     .Configure(OptionsValidation.ValidateMcp);
-builder.Services.AddOptions<NginxOptions>()
-    .Bind(builder.Configuration.GetSection(NginxOptions.SectionName))
-    .Configure(OptionsValidation.ValidateNginx);
 builder.Services.AddOptions<TrueNasOptions>()
     .Bind(builder.Configuration.GetSection(TrueNasOptions.SectionName))
     .Configure<IOptions<McpOptions>>((options, mcpOptions) =>
@@ -165,12 +161,6 @@ builder.Services.AddSingleton<TrueNasOptionsProvider>();
 builder.Services.AddSingleton<ITrueNasEndpointDiscovery, TrueNasEndpointDiscovery>();
 builder.Services.AddSingleton<ITrueNasClient, TrueNasClient>();
 builder.Services.AddSingleton<ITrueNasAdminAuthenticator, TrueNasAdminAuthenticator>();
-builder.Services.AddHttpClient<INginxProxyManagerClient, NginxProxyManagerClient>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(15);
-});
-builder.Services.AddSingleton<NginxDetectionService>();
-builder.Services.AddTransient<NginxProxyManagerService>();
 builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)

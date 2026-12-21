@@ -145,6 +145,6 @@ internal static class TrueNasSocketConfiguration
         var hint = uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
             ? "Docker containers cannot resolve mDNS .local names unless the container maps them to the NAS host; use the NAS's LAN IP or a hostname that resolves inside the container."
             : "Verify that the hostname resolves from inside the app container and the TrueNAS WebSocket API is reachable.";
-        return $"Unable to connect to TrueNAS at {uri.Scheme}://{uri.Host}:{uri.Port}{uri.AbsolutePath}: {exception.Message}. {hint} Update the connection under Access keys > TrueNAS connection.";
+        return $"Unable to connect to TrueNAS at {uri.Scheme}://{uri.Host}:{uri.Port}{uri.AbsolutePath}: {exception.Message}. {hint} Update the TrueNAS IP address under \"Can't reach TrueNAS?\" on the sign-in page or in configuration.";
     }
 }
