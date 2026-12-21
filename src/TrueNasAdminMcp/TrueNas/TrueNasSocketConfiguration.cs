@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using TrueNasAdminMcp.Configuration;
@@ -32,15 +33,39 @@ internal static class TrueNasSocketConfiguration
             throw;
         }
 
+        if (!IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address))
+        {
+            throw new InvalidOperationException("The TrueNAS URI host is not reachable.");
+        }
+
         var fallbackUri = new UriBuilder(uri) { Host = DefaultSniHost }.Uri;
         logger.LogInformation(
-            "TrueNAS rejected the TLS handshake for IP address {Host} without a recognized SNI name; retrying via {SniHost}.",
+            "TrueNAS rejected the TLS handshake for IP address {Host} without a recognized SNI name; retrying {SniHost} against the same address.",
             uri.Host,
             DefaultSniHost);
-        var fallback = CreateSocket(options, logger);
+        var fallback = new ClientWebSocket();
+        using var handler = new SocketsHttpHandler
+        {
+            ConnectCallback = async (_, token) =>
+            {
+                var tcp = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    await tcp.ConnectAsync(new IPEndPoint(address, uri.Port), token).ConfigureAwait(false);
+                    return new NetworkStream(tcp, ownsSocket: true);
+                }
+                catch
+                {
+                    tcp.Dispose();
+                    throw;
+                }
+            }
+        };
+        handler.SslOptions.RemoteCertificateValidationCallback = CreateCertificateValidationCallback(options, logger);
+        using var invoker = new HttpMessageInvoker(handler);
         try
         {
-            await fallback.ConnectAsync(fallbackUri, cancellationToken).ConfigureAwait(false);
+            await fallback.ConnectAsync(fallbackUri, invoker, cancellationToken).ConfigureAwait(false);
             return fallback;
         }
         catch
@@ -79,22 +104,26 @@ internal static class TrueNasSocketConfiguration
 
     public static void ConfigureTls(ClientWebSocketOptions socketOptions, TrueNasOptions options, ILogger logger)
     {
+        socketOptions.RemoteCertificateValidationCallback = CreateCertificateValidationCallback(options, logger);
+    }
+
+    private static RemoteCertificateValidationCallback? CreateCertificateValidationCallback(TrueNasOptions options, ILogger logger)
+    {
         if (options.AllowInsecureCertificate)
         {
             logger.LogWarning("TLS certificate validation is disabled for the TrueNAS connection. Use a trusted CA certificate in production.");
 #pragma warning disable CA5359 // Explicit opt-in for home-lab self-signed certificates; validation is on by default.
-            socketOptions.RemoteCertificateValidationCallback = static (_, _, _, _) => true;
+            return static (_, _, _, _) => true;
 #pragma warning restore CA5359
-            return;
         }
 
         if (string.IsNullOrWhiteSpace(options.CertificateAuthorityPath))
         {
-            return;
+            return null;
         }
 
         var authority = X509Certificate2.CreateFromPem(File.ReadAllText(options.CertificateAuthorityPath));
-        socketOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+        return (_, certificate, _, errors) =>
         {
             if (certificate is null || (errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
             {
